@@ -17,7 +17,6 @@ interface Voice {
 
 interface PlayBarProps {
   quiz: QuizState;
-  input: string;
   inputRef: RefObject<HTMLInputElement | null>;
   lastFoundNames: string[];
   voice: Voice;
@@ -29,12 +28,12 @@ interface PlayBarProps {
 
 /** Sticky strip of the classic quiz: clock, input or start button, progress. */
 export const PlayBar = forwardRef<HTMLDivElement, PlayBarProps>(function PlayBar(
-  { quiz, input, inputRef, lastFoundNames, voice, onInput, onStart, onTogglePause, onStop },
+  { quiz, inputRef, lastFoundNames, voice, onInput, onStart, onTogglePause, onStop },
   ref
 ) {
   const isPlaying = quiz.status === 'running' || quiz.status === 'paused';
   const paused = quiz.status === 'paused';
-  const progress = quiz.total > 0 ? (quiz.found.length / quiz.total) * 100 : 0;
+  const progress = quiz.total > 0 ? (quiz.found.size / quiz.total) * 100 : 0;
 
   return (
     <div ref={ref} className="sticky top-[var(--nav-height)] z-50 bg-card border-b border-border shadow-sm">
@@ -47,7 +46,7 @@ export const PlayBar = forwardRef<HTMLDivElement, PlayBarProps>(function PlayBar
             <input
               ref={inputRef}
               type="text"
-              value={input}
+              value={quiz.input}
               onChange={(e) => onInput(e.target.value)}
               onKeyDown={(e) => e.key === 'Escape' && onInput('')}
               placeholder={paused ? 'En pause' : "Tapez le nom d'une gare..."}
@@ -86,10 +85,10 @@ export const PlayBar = forwardRef<HTMLDivElement, PlayBarProps>(function PlayBar
             {lastFoundNames.length > 0 && `✓ ${lastFoundNames.join(', ')}`}
           </span>
           <span className="shrink-0 text-foreground/60 tabular-nums">
-            {quiz.found.length} / {quiz.total} gares ({Math.round(progress)}%)
+            {quiz.found.size} / {quiz.total} gares ({Math.round(progress)}%)
           </span>
         </div>
-        <div className="w-full bg-muted h-1.5" role="progressbar" aria-valuemin={0} aria-valuemax={quiz.total} aria-valuenow={quiz.found.length}>
+        <div className="w-full bg-muted h-1.5" role="progressbar" aria-valuemin={0} aria-valuemax={quiz.total} aria-valuenow={quiz.found.size}>
           <div className="bg-accent h-1.5 transition-[width] duration-300" style={{ width: `${progress}%` }} />
         </div>
         <VoiceStatus listening={voice.listening} transcript={voice.transcript} error={voice.error} />

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { Maximize2, Minus, Plus } from 'lucide-react';
 import { fitViewBox, lineSegments, project, zoomViewBox, type Point, type ViewBox } from '@/domain/geo';
 import type { Line, Stop } from '@/domain/network';
@@ -30,7 +30,9 @@ function toSvgPoint(svg: SVGSVGElement, clientX: number, clientY: number, matrix
   return { x: point.x, y: point.y };
 }
 
-export function StationMap({ lines, found, highlighted, revealAll, showUnfound, onShowUnfoundChange }: StationMapProps) {
+export const StationMap = memo(function StationMap({
+  lines, found, highlighted, revealAll, showUnfound, onShowUnfoundChange,
+}: StationMapProps) {
   const svgRef = useRef<SVGSVGElement>(null);
   const drag = useRef<{ origin: Point; view: ViewBox; inverse: DOMMatrix } | null>(null);
 
@@ -190,4 +192,4 @@ export function StationMap({ lines, found, highlighted, revealAll, showUnfound, 
       </svg>
     </section>
   );
-}
+});

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { BookOpen, CalendarClock, Eye, EyeOff, Flame, LogIn, LogOut, Map as MapIcon, Settings, Trophy, User as UserIcon } from 'lucide-react';
 import { ToolbarButton } from '@/components/ToolbarButton';
 import { formatDuration } from '@/domain/format';
@@ -9,7 +9,7 @@ import type { Line } from '@/domain/network';
 import { LoginModal } from '@/features/auth/LoginModal';
 import { useAuth } from '@/features/auth/useAuth';
 import { LineFilter } from '@/features/classic/LineFilter';
-import QuizTable from '@/features/classic/QuizTable';
+import { QuizTable } from '@/features/classic/QuizTable';
 import { initialQuizState, quizReducer } from '@/features/classic/quizReducer';
 import { PlayBar } from '@/features/classic/PlayBar';
 import { ScoresPanel } from '@/features/classic/ScoresPanel';
@@ -30,7 +30,6 @@ export function QuizGame({ lines }: { lines: Line[] }) {
   const [showScores, setShowScores] = useState(false);
   const [showLogin, setShowLogin] = useState(false);
   const [showAllAnswers, setShowAllAnswers] = useState(false);
-  const [input, setInput] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
   const headerRef = useRef<HTMLDivElement>(null);
 
@@ -48,15 +47,13 @@ export function QuizGame({ lines }: { lines: Line[] }) {
   const namesByKey = useMemo(() => new Map(answers.map(a => [a.key, a.names[0]])), [answers]);
 
   const [quiz, dispatch] = useReducer(quizReducer, answers.length, initialQuizState);
-  const isComplete = quiz.total > 0 && quiz.found.length === quiz.total;
-  const foundSet = useMemo(() => new Set(quiz.found), [quiz.found]);
+  const isComplete = quiz.total > 0 && quiz.found.size === quiz.total;
 
   // A new selection or a change of difficulty starts a new game.
   const [quizRules, setQuizRules] = useState({ answers, hardcore });
   if (quizRules.answers !== answers || quizRules.hardcore !== hardcore) {
     setQuizRules({ answers, hardcore });
     dispatch({ type: 'reset', total: answers.length });
-    setInput('');
   }
 
   // Clock
@@ -76,10 +73,10 @@ export function QuizGame({ lines }: { lines: Line[] }) {
   useEffect(() => {
     const wasPlaying = previousStatus.current === 'running' || previousStatus.current === 'paused';
     previousStatus.current = quiz.status;
-    if (!wasPlaying || quiz.status !== 'finished' || !player || quiz.found.length === 0) return;
+    if (!wasPlaying || quiz.status !== 'finished' || !player || quiz.found.size === 0) return;
     const score = createScore({
       id: Date.now().toString(),
-      found: quiz.found.length,
+      found: quiz.found.size,
       total: quiz.total,
       elapsedSeconds: quiz.elapsedSeconds,
       modes: settings.selectedModes,
@@ -102,15 +99,6 @@ export function QuizGame({ lines }: { lines: Line[] }) {
     return () => observer.disconnect();
   }, []);
 
-  const handleInput = (value: string) => {
-    setInput(value);
-    const keys = matcher.typed(value);
-    if (keys.some(key => !quiz.found.includes(key))) {
-      dispatch({ type: 'guess', keys });
-      setInput('');
-    }
-  };
-
   // Voice: every station named in what the player says counts as typed.
   const voice = useVoice((transcript) => {
     if (quiz.status !== 'running') return;
@@ -123,6 +111,9 @@ export function QuizGame({ lines }: { lines: Line[] }) {
   }, [quiz.status, stopVoice]);
 
   const updateSettings = (patch: Partial<QuizSettings>) => setSettings(prev => ({ ...prev, ...patch }));
+  const setShowUnfound = useCallback((showUnfoundOnMap: boolean) => {
+    setSettings(prev => ({ ...prev, showUnfoundOnMap }));
+  }, [setSettings]);
 
   return (
     <div className="max-w-6xl mx-auto">
@@ -160,11 +151,10 @@ export function QuizGame({ lines }: { lines: Line[] }) {
       <PlayBar
         ref={headerRef}
         quiz={quiz}
-        input={input}
         inputRef={inputRef}
         lastFoundNames={quiz.lastFound.map(key => namesByKey.get(key) ?? key)}
         voice={voice}
-        onInput={handleInput}
+        onInput={value => dispatch({ type: 'input', value, keys: matcher.typed(value) })}
         onStart={() => dispatch({ type: 'start' })}
         onTogglePause={() => dispatch({ type: 'togglePause' })}
         onStop={() => dispatch({ type: 'stop' })}
@@ -222,23 +212,23 @@ export function QuizGame({ lines }: { lines: Line[] }) {
         {settings.showMap && playLines.length > 0 && (
           <StationMap
             lines={playLines}
-            found={foundSet}
+            found={quiz.found}
             highlighted={quiz.lastFound}
             revealAll={showAllAnswers || quiz.status === 'finished'}
             showUnfound={settings.showUnfoundOnMap}
-            onShowUnfoundChange={(showUnfoundOnMap) => updateSettings({ showUnfoundOnMap })}
+            onShowUnfoundChange={setShowUnfound}
           />
         )}
 
         {playLines.length > 0 ? (
           <QuizTable
             lines={playLines}
-            guessedStations={quiz.found}
+            found={quiz.found}
             showAllAnswers={showAllAnswers}
             gameEnded={quiz.status === 'finished'}
             showConnections={settings.showConnections}
             isAuthenticated={player !== null}
-            showLine={(id) => settings.includeFuture || openLines.has(id)}
+            openLines={settings.includeFuture ? undefined : openLines}
           />
         ) : (
           <div className="text-center py-12">

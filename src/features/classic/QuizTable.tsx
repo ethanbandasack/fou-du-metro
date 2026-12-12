@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import { memo, useState } from 'react';
 import { Eye, EyeOff, ChevronDown, ChevronRight } from 'lucide-react';
 import { LineBadge } from '@/components/LineBadge';
 import { lineShortId } from '@/domain/lines';
@@ -8,13 +8,13 @@ import type { Line } from '@/domain/network';
 
 interface QuizTableProps {
   lines: Line[];
-  guessedStations: string[];
-  showAllAnswers?: boolean;
-  gameEnded?: boolean;
-  showConnections?: boolean;
-  isAuthenticated?: boolean;
-  /** Connections to hide (future lines when they are not played). */
-  showLine?: (lineId: string) => boolean;
+  found: ReadonlySet<string>;
+  showAllAnswers: boolean;
+  gameEnded: boolean;
+  showConnections: boolean;
+  isAuthenticated: boolean;
+  /** Omit to show connections to future lines too. */
+  openLines?: ReadonlySet<string>;
 }
 
 function toggle(set: Set<string>, id: string): Set<string> {
@@ -24,21 +24,14 @@ function toggle(set: Set<string>, id: string): Set<string> {
   return next;
 }
 
-const QuizTable: React.FC<QuizTableProps> = ({
-  lines,
-  guessedStations,
-  showAllAnswers = false,
-  gameEnded = false,
-  showConnections = true,
-  isAuthenticated = false,
-  showLine = () => true
-}) => {
+export const QuizTable = memo(function QuizTable({
+  lines, found, showAllAnswers, gameEnded, showConnections, isAuthenticated, openLines,
+}: QuizTableProps) {
   const [visibleLines, setVisibleLines] = useState<Set<string>>(new Set());
   // Manual choices only: a line without one is collapsed once completed.
   const [collapseChoices, setCollapseChoices] = useState<Map<string, boolean>>(new Map());
-  const guessed = useMemo(() => new Set(guessedStations), [guessedStations]);
 
-  const guessedCount = (line: Line) => line.stops.filter(stop => guessed.has(stop.key)).length;
+  const guessedCount = (line: Line) => line.stops.filter(stop => found.has(stop.key)).length;
 
   // Split lines into 2 to 4 columns
   const numberOfColumns = Math.min(4, Math.max(2, lines.length));
@@ -54,8 +47,8 @@ const QuizTable: React.FC<QuizTableProps> = ({
           {columnLines.map(line => {
             const isLineVisible = visibleLines.has(line.id);
             const shouldShowAnswers = showAllAnswers || gameEnded || isLineVisible;
-            const found = guessedCount(line);
-            const isLineCompleted = found === line.stops.length;
+            const count = guessedCount(line);
+            const isLineCompleted = count === line.stops.length;
             const isCollapsed = collapseChoices.get(line.id) ?? (isLineCompleted && line.stops.length > 0);
 
             return (
@@ -78,7 +71,7 @@ const QuizTable: React.FC<QuizTableProps> = ({
                         {line.label}
                       </h4>
                       <span className={`text-xs px-2 py-1 rounded ${isLineCompleted ? 'bg-green-500/20 text-green-600' : 'bg-muted text-foreground/60'}`}>
-                        {found} / {line.stops.length}
+                        {count} / {line.stops.length}
                       </span>
                     </div>
                     {!isAuthenticated && (
@@ -105,8 +98,8 @@ const QuizTable: React.FC<QuizTableProps> = ({
                       </thead>
                       <tbody className="bg-card divide-y divide-border">
                         {line.stops.map(stop => {
-                          const isGuessed = guessed.has(stop.key);
-                          const connections = stop.connections.filter(showLine);
+                          const isGuessed = found.has(stop.key);
+                          const connections = openLines ? stop.connections.filter(id => openLines.has(id)) : stop.connections;
                           const rowClass = gameEnded && !isGuessed ? 'bg-red-500/10' : isGuessed ? 'bg-green-500/10' : '';
                           const nameClass = isGuessed ? 'text-green-600' : gameEnded ? 'text-red-600' : 'text-blue-600';
                           return (
@@ -141,6 +134,4 @@ const QuizTable: React.FC<QuizTableProps> = ({
       ))}
     </div>
   );
-};
-
-export default QuizTable;
+});
