@@ -1,8 +1,7 @@
 import { memo, useState } from 'react';
 import { Eye, EyeOff, ChevronDown, ChevronRight } from 'lucide-react';
-import { LineBadge } from '@/components/LineBadge';
-import { lineShortId } from '@/domain/lines';
 import type { Line } from '@/domain/network';
+import { StationRow } from '@/features/classic/StationRow';
 
 interface QuizTableProps {
   lines: Line[];
@@ -44,7 +43,6 @@ export const QuizTable = memo(function QuizTable({
         <div key={columnIndex} className="space-y-4">
           {columnLines.map(line => {
             const isLineVisible = visibleLines.has(line.id);
-            const shouldShowAnswers = showAllAnswers || gameEnded || isLineVisible;
             const count = guessedCount(line);
             const isLineCompleted = count === line.stops.length;
             const isCollapsed = collapseChoices.get(line.id) ?? (isLineCompleted && line.stops.length > 0);
@@ -95,32 +93,17 @@ export const QuizTable = memo(function QuizTable({
                         </tr>
                       </thead>
                       <tbody className="bg-card divide-y divide-border">
-                        {line.stops.map(stop => {
-                          const isGuessed = found.has(stop.key);
-                          const connections = openLines ? stop.connections.filter(id => openLines.has(id)) : stop.connections;
-                          const rowClass = gameEnded && !isGuessed ? 'bg-red-500/10' : isGuessed ? 'bg-green-500/10' : '';
-                          const nameClass = isGuessed ? 'text-green-600' : gameEnded ? 'text-red-600' : 'text-blue-600';
-                          return (
-                            <tr key={`${stop.id}-${stop.order}`} className={rowClass}>
-                              <td className="px-3 py-2 text-sm">
-                                {isGuessed || shouldShowAnswers ? (
-                                  <span className={`${nameClass} font-medium font-parisine`}>{stop.name}</span>
-                                ) : (
-                                  <span className="text-foreground/30 select-none">●●●●●</span>
-                                )}
-                              </td>
-                              {showConnections && (
-                                <td className="px-3 py-2">
-                                  <div className="flex flex-wrap gap-1" aria-label={`Correspondances : ${connections.join(', ') || 'aucune'}`}>
-                                    {connections.length > 0
-                                      ? [...new Map(connections.map(id => [lineShortId(id), id])).values()].map(id => <LineBadge key={id} id={id} size="sm" />)
-                                      : <span className="text-sm text-foreground/30">-</span>}
-                                  </div>
-                                </td>
-                              )}
-                            </tr>
-                          );
-                        })}
+                        {line.stops.map(stop => (
+                          <StationRow
+                            key={`${stop.id}-${stop.order}`}
+                            stop={stop}
+                            guessed={found.has(stop.key)}
+                            reveal={showAllAnswers || isLineVisible}
+                            gameEnded={gameEnded}
+                            showConnections={showConnections}
+                            openLines={openLines}
+                          />
+                        ))}
                       </tbody>
                     </table>
                   </div>
