@@ -122,6 +122,25 @@ describe("buildNetwork", () => {
     expect(stations[0].hasRer).toBe(false);
   });
 
+  it("uses every nearby zone named by a corridor alias, in network order, without following a second link", () => {
+    const rows = [
+      row("Opéra", "3", { zone: "z1" }),
+      row("Centre", "7", { zone: "z2" }),
+      row("Auber", "A", { zone: "z3", mode: "RER" }),
+      row("Gare d'Auber", "8", { zone: "z2" }),
+      row("Auber", "4", { zone: "z4", lat: 49 }),
+      row("Tram", "T1", { zone: "z5", mode: "TRAMWAY" }),
+    ];
+    const { lines, stations } = buildNetwork({
+      rows,
+      lineOrders: [order("3", ["Opéra"])],
+      corridors: [{ name1: "OPERA", name2: "Auber" }, { name1: "Auber", name2: "Tram" }],
+    });
+    expect(lines[0].stops[0].connections).toEqual(["7", "8", "A"]);
+    expect(stations[0]).toMatchObject({ hasRer: true, hasTram: false });
+    expect(stations[1].hasTram).toBe(true);
+  });
+
   it("derives tram connections from the lines of the zone", () => {
     const rows = [row("Porte de Vincennes", "1", { zone: "z1" }), row("Porte de Vincennes", "T3a", { mode: "TRAMWAY", zone: "z1" })];
     const { stations } = buildNetwork({ rows, lineOrders: [], corridors: [] });
