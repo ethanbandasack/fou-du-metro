@@ -12,7 +12,7 @@ interface StationRowProps {
   openLines?: ReadonlySet<string>;
 }
 
-function Connections({ ids, openLines }: { ids: string[]; openLines?: ReadonlySet<string> }) {
+const Connections = memo(function Connections({ ids, openLines }: { ids: string[]; openLines?: ReadonlySet<string> }) {
   const visible = openLines ? ids.filter(id => openLines.has(id)) : ids;
   const badges = new Map(visible.map(id => [lineShortId(id), id]));
   return (
@@ -24,7 +24,7 @@ function Connections({ ids, openLines }: { ids: string[]; openLines?: ReadonlySe
       </div>
     </td>
   );
-}
+});
 
 /** Pass only this stop's result so finding another station leaves the row alone. */
 export const StationRow = memo(function StationRow({
