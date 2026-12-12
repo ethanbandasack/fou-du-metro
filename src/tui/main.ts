@@ -12,7 +12,7 @@ import type { Line } from "@/domain/network";
 import { classicSelection } from "@/domain/selection";
 import { loadNetwork } from "@/server/loadNetwork";
 import { parseOptions, USAGE, type TuiOptions } from "@/tui/options";
-import { progressBy } from "@/tui/progress";
+import { createProgress } from "@/tui/progress";
 import { render, visibleRows } from "@/tui/render";
 import { initialTuiState, tuiReducer, type TuiAction } from "@/tui/state";
 import { startListening } from "@/tui/voice";
@@ -55,6 +55,7 @@ function main() {
   }
 
   const matcher = createMatcher(answers, options.hardcore);
+  const progress = createProgress(lines);
   const title = titleOf(options, lines) + (options.hardcore ? " · hardcore" : "");
   const startedAt = Date.now();
   const out = process.stdout;
@@ -63,7 +64,7 @@ function main() {
 
   const size = () => ({ width: out.columns ?? 80, height: out.rows ?? 24 });
   const elapsed = () => Math.floor((Date.now() - startedAt) / 1000);
-  const groups = () => progressBy(lines, state.found, state.grouping);
+  const groups = () => progress(state.found, state.grouping);
 
   const draw = () => {
     const frame = render({
