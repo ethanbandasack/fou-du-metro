@@ -10,14 +10,24 @@ export interface RecognitionLike {
   stop(): void;
 }
 
-export interface RecognitionResultEvent {
+export interface SpeechAPI {
+  SpeechRecognition?: new () => RecognitionLike;
+  webkitSpeechRecognition?: new () => RecognitionLike;
+}
+
+export function recognitionConstructor(browser: SpeechAPI) {
+  return browser.SpeechRecognition ?? browser.webkitSpeechRecognition;
+}
+
+interface RecognitionResultEvent {
   resultIndex: number;
   results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }>;
 }
 
 interface VoiceHandlers {
   onTranscript: (transcript: string, isFinal: boolean) => void;
-  onListeningChange: (listening: boolean) => void;
+  onStart: () => void;
+  onStop: () => void;
   onError: (message: string) => void;
 }
 
@@ -40,11 +50,6 @@ const FATAL_ERRORS: Record<string, string> = {
 export function createVoiceSession(create: () => RecognitionLike, handlers: VoiceHandlers): VoiceSession {
   let recognition: RecognitionLike | null = null;
   let wanted = false;
-
-  const setListening = (listening: boolean) => {
-    wanted = listening;
-    handlers.onListeningChange(listening);
-  };
 
   // start() throws if the previous session has not fully ended yet; onend restarts it then.
   const safeStart = (r: RecognitionLike) => {
@@ -69,7 +74,7 @@ export function createVoiceSession(create: () => RecognitionLike, handlers: Voic
     r.onerror = (event) => {
       const fatal = FATAL_ERRORS[event.error];
       if (!fatal) return; // no-speech, aborted...: onend restarts if still wanted
-      setListening(false);
+      wanted = false;
       handlers.onError(fatal);
     };
     r.onend = () => {
@@ -82,11 +87,13 @@ export function createVoiceSession(create: () => RecognitionLike, handlers: Voic
     start() {
       if (wanted) return;
       recognition ??= setup();
-      setListening(true);
+      wanted = true;
+      handlers.onStart();
       safeStart(recognition);
     },
     stop() {
-      setListening(false);
+      wanted = false;
+      handlers.onStop();
       recognition?.stop();
     },
   };

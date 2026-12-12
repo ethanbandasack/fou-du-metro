@@ -6,14 +6,7 @@ import { ToolbarButton } from '@/components/ToolbarButton';
 import { formatDuration } from '@/domain/format';
 import type { QuizAction, QuizState } from '@/features/classic/quizReducer';
 import { VoiceButton, VoiceStatus } from '@/features/voice/VoiceControls';
-
-interface Voice {
-  supported: boolean;
-  listening: boolean;
-  transcript: string;
-  error: string | null;
-  toggle: () => void;
-}
+import type { Voice } from '@/features/voice/useVoice';
 
 interface PlayBarProps {
   quiz: QuizState;
@@ -65,13 +58,7 @@ export function PlayBar({ quiz, lastFoundNames, voice, onInput, dispatch }: Play
               aria-label="Nom d'une gare"
               className="order-last sm:order-none basis-full sm:basis-auto flex-1 min-w-0 h-12 px-3 border border-border bg-card text-foreground placeholder:text-foreground/40 focus:outline-none focus:bg-accent focus:text-accent-foreground focus:placeholder:text-accent-foreground/50 text-lg sm:text-xl font-black tracking-tight font-parisine transition-colors disabled:bg-muted"
             />
-            <VoiceButton
-              supported={voice.supported}
-              disabled={quiz.status !== 'running'}
-              listening={voice.listening}
-              onToggle={voice.toggle}
-              className="h-12"
-            />
+            <VoiceButton voice={voice} />
             <ToolbarButton icon={paused ? Play : Pause} label={paused ? 'Reprendre' : 'Pause'} onClick={() => dispatch({ type: 'togglePause' })} className="h-12" />
             <ToolbarButton icon={Flag} label="Terminer" onClick={() => dispatch({ type: 'stop' })} className="h-12" />
           </>
@@ -100,7 +87,7 @@ export function PlayBar({ quiz, lastFoundNames, voice, onInput, dispatch }: Play
         <div className="w-full bg-muted h-1.5" role="progressbar" aria-valuemin={0} aria-valuemax={quiz.total} aria-valuenow={quiz.found.size}>
           <div className="bg-accent h-1.5 transition-[width] duration-300" style={{ width: `${progress}%` }} />
         </div>
-        <VoiceStatus listening={voice.listening} transcript={voice.transcript} error={voice.error} />
+        <VoiceStatus voice={voice} />
       </div>
     </div>
   );

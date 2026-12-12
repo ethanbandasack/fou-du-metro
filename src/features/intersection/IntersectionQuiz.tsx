@@ -56,7 +56,7 @@ export function IntersectionQuiz({ allStations }: { allStations: Station[] }) {
     inputRef.current?.focus();
   };
 
-  const voice = useVoice((transcript, isFinal) => {
+  const voice = useVoice(!revealed && !isEmpty, (transcript, isFinal) => {
     dispatch({ type: 'hear', names: matcher.spoken(transcript), targets, isFinal });
   });
 
@@ -64,11 +64,6 @@ export function IntersectionQuiz({ allStations }: { allStations: Station[] }) {
     event.preventDefault();
     if (input.trim()) guess(input);
   };
-
-  const stopVoice = voice.stop;
-  useEffect(() => {
-    if (revealed || isEmpty) stopVoice();
-  }, [revealed, isEmpty, stopVoice]);
 
   return (
     <div className="flex flex-col md:flex-row bg-card text-foreground transition-colors duration-300 shadow-sm overflow-hidden">
@@ -115,13 +110,7 @@ export function IntersectionQuiz({ allStations }: { allStations: Station[] }) {
                 spellCheck={false}
                 className={`flex-1 min-w-0 w-full bg-transparent border-b-2 border-border py-2 text-2xl sm:text-3xl font-bold tracking-tight outline-none placeholder:text-foreground/20 transition-all font-parisine ${isEmpty ? 'opacity-20 cursor-not-allowed' : ''} ${errorShake ? 'animate-shake border-red-500' : ''}`}
               />
-              <VoiceButton
-                supported={voice.supported}
-                disabled={revealed || isEmpty}
-                listening={voice.listening}
-                onToggle={voice.toggle}
-                className="h-12"
-              />
+              <VoiceButton voice={voice} />
               {isEmpty && (
                 <div className="absolute inset-0 flex items-center justify-start pointer-events-none">
                   <span className="text-red-500 text-xs font-black tracking-widest bg-card pr-4">
@@ -144,7 +133,7 @@ export function IntersectionQuiz({ allStations }: { allStations: Station[] }) {
                 </div>
               )}
             </form>
-            <VoiceStatus listening={voice.listening} transcript={voice.transcript} error={voice.error} />
+            <VoiceStatus voice={voice} />
             <div className="flex justify-between items-center text-[10px] font-medium text-foreground/40">
               <span>Entrée pour valider · Alt+V pour dicter</span>
               <button onClick={() => dispatch({ type: 'reveal' })} className="hover:text-foreground">Afficher les réponses</button>

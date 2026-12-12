@@ -8,7 +8,7 @@ function bar(quiz: QuizState) {
   return renderToStaticMarkup(createElement(PlayBar, {
     quiz,
     lastFoundNames: ["Nation"],
-    voice: { supported: true, listening: false, error: null, transcript: "", toggle: vi.fn() },
+    voice: { supported: true, enabled: quiz.status === "running", listening: false, error: null, transcript: "", toggle: vi.fn() },
     dispatch: vi.fn(),
     onInput: vi.fn(),
   }));

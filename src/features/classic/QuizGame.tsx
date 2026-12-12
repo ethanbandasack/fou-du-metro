@@ -62,15 +62,11 @@ export function QuizGame({ lines }: { lines: Line[] }) {
   const { scores, deleteScore, clearScores } = useQuizScores(quiz, settings, player, hardcore);
 
   // Voice: every station named in what the player says counts as typed.
-  const voice = useVoice((transcript) => {
+  const voice = useVoice(quiz.status === 'running', (transcript) => {
     if (quiz.status !== 'running') return;
     const keys = matcher.spoken(transcript);
     if (keys.length > 0) dispatch({ type: 'guess', keys });
   });
-  const stopVoice = voice.stop;
-  useEffect(() => {
-    if (quiz.status !== 'running') stopVoice();
-  }, [quiz.status, stopVoice]);
 
   const updateSettings = (patch: Partial<QuizSettings>) => setSettings(prev => ({ ...prev, ...patch }));
   const setShowUnfound = useCallback((showUnfoundOnMap: boolean) => {
