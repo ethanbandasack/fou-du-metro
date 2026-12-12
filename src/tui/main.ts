@@ -1,18 +1,18 @@
 /**
  * Terminal version of the classic quiz: type station names, see only how many
- * are found, overall or per line / arrondissement / city.
+ * are found, overall or per line / arrondissement / city / first letter.
  *
  * Run with `npm run tui -- --help`.
  */
 import readline from "node:readline";
 import { formatDuration } from "@/domain/format";
 import { MODE_LABELS, type Mode } from "@/domain/lines";
-import { buildAnswerIndex } from "@/domain/matching";
+import { createMatcher } from "@/domain/matching";
 import type { Line } from "@/domain/network";
-import { answersOf, selectLines } from "@/domain/selection";
+import { classicSelection } from "@/domain/selection";
 import { loadNetwork } from "@/server/loadNetwork";
 import { parseOptions, USAGE, type TuiOptions } from "@/tui/options";
-import { progressBy } from "@/tui/progress";
+import { createProgress } from "@/tui/progress";
 import { render, visibleRows } from "@/tui/render";
 import { initialTuiState, tuiReducer, type TuiAction } from "@/tui/state";
 import { startListening } from "@/tui/voice";
@@ -43,7 +43,7 @@ function main() {
     process.exit(1);
   }
 
-  const lines = selectLines(loadNetwork().lines, {
+  const { lines, answers, namesOf } = classicSelection(loadNetwork().lines, {
     selectedModes: options.modes,
     selectedLines: options.lines,
     includeFuture: options.future,
@@ -54,12 +54,8 @@ function main() {
     process.exit(1);
   }
 
-  const answers = answersOf(lines);
-  const indexes = {
-    typed: buildAnswerIndex(answers, { hardcore: options.hardcore }),
-    spoken: buildAnswerIndex(answers, { hardcore: options.hardcore, spoken: true }),
-  };
-  const names = new Map(answers.map((answer) => [answer.key, answer.names[0]]));
+  const matcher = createMatcher(answers, options.hardcore);
+  const progress = createProgress(lines);
   const title = titleOf(options, lines) + (options.hardcore ? " · hardcore" : "");
   const startedAt = Date.now();
   const out = process.stdout;
@@ -68,17 +64,16 @@ function main() {
 
   const size = () => ({ width: out.columns ?? 80, height: out.rows ?? 24 });
   const elapsed = () => Math.floor((Date.now() - startedAt) / 1000);
-  const groups = () => progressBy(lines, new Set(state.found), state.grouping);
+  const groups = () => progress(state.found, state.grouping);
 
   const draw = () => {
     const frame = render({
       state,
       groups: groups(),
       title,
-      found: state.found.length,
       total: answers.length,
       elapsedSeconds: elapsed(),
-      lastFoundNames: state.lastFound.map((key) => names.get(key) ?? key),
+      lastFoundNames: namesOf(state.lastFound),
       listening,
       ...size(),
       color: options.color,
@@ -108,14 +103,14 @@ function main() {
     stopListening();
     process.stdin.setRawMode(false);
     out.write(LEAVE_ALT_SCREEN);
-    const done = state.found.length === answers.length ? "Bravo ! " : "";
-    console.log(`${done}${state.found.length} / ${answers.length} gares trouvées en ${formatDuration(elapsed())}.`);
+    const done = state.found.size === answers.length ? "Bravo ! " : "";
+    console.log(`${done}${state.found.size} / ${answers.length} gares trouvées en ${formatDuration(elapsed())}.`);
     process.exit(0);
   };
 
   const dispatch = (action: TuiAction) => {
-    state = tuiReducer(state, action, indexes);
-    if (state.found.length === answers.length) quit();
+    state = tuiReducer(state, action, matcher);
+    if (state.found.size === answers.length) quit();
     draw();
   };
   const scroll = (delta: number) =>

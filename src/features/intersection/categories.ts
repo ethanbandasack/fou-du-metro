@@ -1,5 +1,4 @@
 import { isMetroLine, lineColors, lineLabel, type LineColors } from "@/domain/lines";
-import { normalizeName, simplifyName } from "@/domain/names";
 import type { Station } from "@/domain/network";
 
 export const CATEGORY_GROUPS = {
@@ -14,7 +13,15 @@ export const CATEGORY_GROUPS = {
 } as const;
 
 export type CategoryGroup = keyof typeof CATEGORY_GROUPS;
+export const GROUP_IDS = Object.keys(CATEGORY_GROUPS) as CategoryGroup[];
+export type Categories = Record<CategoryGroup, Category[]>;
 export type StationFilter = (station: Station) => boolean;
+
+export interface CategoryPick {
+  group: CategoryGroup;
+  categoryId: string;
+  custom: string;
+}
 
 export interface Category {
   id: string;
@@ -58,7 +65,7 @@ const category = (id: string, name: string, matches: StationFilter, extra: Parti
 const arrondissementGroup = (id: string, name: string, arrondissements: number[]) =>
   category(id, name, (s) => arrondissements.includes(s.arrondissement), { items: arrondissements.map(String) });
 
-export function buildCategories(stations: Station[]): Record<CategoryGroup, Category[]> {
+export function buildCategories(stations: Station[]): Categories {
   const metroLines = [...new Set(stations.flatMap((s) => s.lines).filter(isMetroLine))].sort((a, b) =>
     a.localeCompare(b, "fr", { numeric: true }),
   );
@@ -115,6 +122,25 @@ export function buildCategories(stations: Station[]): Record<CategoryGroup, Cate
   };
 }
 
+export function randomPick(categories: Categories, group?: CategoryGroup, random = Math.random): CategoryPick {
+  const pick = <T>(items: T[]) => items[Math.floor(random() * items.length)];
+  const chosen = group ?? pick(GROUP_IDS);
+  const playable = categories[chosen].filter((category) => !category.custom);
+  return { group: chosen, categoryId: (pick(playable) ?? categories[chosen][0]).id, custom: "" };
+}
+
+export function selectedCategory(categories: Categories, pick: CategoryPick): Category | undefined {
+  return categories[pick.group].find((category) => category.id === pick.categoryId);
+}
+
+export function questionTargets(stations: Station[], categories: Categories, picks: CategoryPick[]): string[] {
+  const filters = picks.map((pick) => {
+    const category = selectedCategory(categories, pick);
+    return category ? categoryFilter(category, pick.custom) : () => false;
+  });
+  return findTargets(stations, filters);
+}
+
 /** The category's filter, or one built from the typed list for custom categories ("1, 4 14"). */
 export function categoryFilter(category: Category, customValue: string): StationFilter {
   const items = customValue.split(/[, ]+/).filter((item) => item.trim() !== "");
@@ -132,17 +158,4 @@ export function categoryFilter(category: Category, customValue: string): Station
 /** Names of the stations matching every filter. */
 export function findTargets(stations: Station[], filters: StationFilter[]): string[] {
   return [...new Set(stations.filter((s) => filters.every((matches) => matches(s))).map((s) => s.name))];
-}
-
-/** Stations whose name or alias contains the input; those starting with it come first. */
-export function suggestStations(stations: Station[], input: string, limit = 8): Station[] {
-  const query = simplifyName(input);
-  if (input.trim().length < 2 || !query) return [];
-  const forms = (name: string) => [simplifyName(name), normalizeName(name)];
-  const startsWithQuery = (s: Station) => forms(s.name).some((form) => form.startsWith(query));
-
-  return stations
-    .filter((s) => s.aliases.some((alias) => forms(alias).some((form) => form.includes(query))))
-    .sort((a, b) => Number(startsWithQuery(b)) - Number(startsWithQuery(a)) || a.name.localeCompare(b.name))
-    .slice(0, limit);
 }

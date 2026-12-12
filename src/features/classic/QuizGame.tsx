@@ -1,129 +1,38 @@
-'use client';
-
-import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { BookOpen, CalendarClock, Eye, EyeOff, Flame, LogIn, LogOut, Map as MapIcon, Settings, Trophy, User as UserIcon } from 'lucide-react';
 import { ToolbarButton } from '@/components/ToolbarButton';
 import { formatDuration } from '@/domain/format';
-import { buildAnswerIndex, findMentionedAnswers, lookupAnswer } from '@/domain/matching';
 import type { Line } from '@/domain/network';
 import { LoginModal } from '@/features/auth/LoginModal';
 import { useAuth } from '@/features/auth/useAuth';
 import { LineFilter } from '@/features/classic/LineFilter';
-import QuizTable from '@/features/classic/QuizTable';
-import { initialQuizState, quizReducer } from '@/features/classic/quizReducer';
+import { QuizTable } from '@/features/classic/QuizTable';
+import { useClassicQuiz } from '@/features/classic/useClassicQuiz';
 import { PlayBar } from '@/features/classic/PlayBar';
 import { ScoresPanel } from '@/features/classic/ScoresPanel';
-import { addScore, createScore, parseStoredScores, SCORES_STORAGE_KEY, type QuizScore } from '@/features/classic/scores';
-import { answersOf, openLineIds, selectLines } from '@/domain/selection';
+import { useQuizScores } from '@/features/classic/useQuizScores';
 import { DEFAULT_SETTINGS, parseStoredSettings, SETTINGS_STORAGE_KEY, type QuizSettings } from '@/features/classic/settings';
 import { StationMap } from '@/features/map/StationMap';
-import { useVoice } from '@/features/voice/useVoice';
 import { useHardcore } from '@/hooks/useHardcore';
 import { useLocalStorageState } from '@/hooks/useLocalStorageState';
-import { useToday } from '@/hooks/useToday';
 
 export function QuizGame({ lines }: { lines: Line[] }) {
   const { player, loading: authLoading, login, logout } = useAuth();
-  const [scores, setScores] = useLocalStorageState<QuizScore[]>(SCORES_STORAGE_KEY, [], parseStoredScores);
   const [settings, setSettings] = useLocalStorageState<QuizSettings>(SETTINGS_STORAGE_KEY, DEFAULT_SETTINGS, parseStoredSettings);
   const [showSettings, setShowSettings] = useState(false);
   const [showScores, setShowScores] = useState(false);
   const [showLogin, setShowLogin] = useState(false);
   const [showAllAnswers, setShowAllAnswers] = useState(false);
-  const [input, setInput] = useState('');
-  const inputRef = useRef<HTMLInputElement>(null);
-  const headerRef = useRef<HTMLDivElement>(null);
 
-  const today = useToday();
-  const playLines = useMemo(
-    () => selectLines(lines, { ...settings, today }),
-    // Only the line selection matters, not display options.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [lines, settings.selectedModes, settings.selectedLines, settings.includeFuture, today]
-  );
-  const openLines = useMemo(() => openLineIds(lines, today), [lines, today]);
-  const answers = useMemo(() => answersOf(playLines), [playLines]);
   const [hardcore, setHardcore] = useHardcore();
-  const answerIndex = useMemo(() => buildAnswerIndex(answers, { hardcore }), [answers, hardcore]);
-  const spokenIndex = useMemo(() => buildAnswerIndex(answers, { hardcore, spoken: true }), [answers, hardcore]);
-  const namesByKey = useMemo(() => new Map(answers.map(a => [a.key, a.names[0]])), [answers]);
-
-  const [quiz, dispatch] = useReducer(quizReducer, answers.length, initialQuizState);
-  const isComplete = quiz.total > 0 && quiz.found.length === quiz.total;
-  const foundSet = useMemo(() => new Set(quiz.found), [quiz.found]);
-
-  // A new selection or a change of difficulty starts a new game.
-  const [quizRules, setQuizRules] = useState({ answers, hardcore });
-  if (quizRules.answers !== answers || quizRules.hardcore !== hardcore) {
-    setQuizRules({ answers, hardcore });
-    dispatch({ type: 'reset', total: answers.length });
-    setInput('');
-  }
-
-  // Clock
-  useEffect(() => {
-    if (quiz.status !== 'running') return;
-    const id = setInterval(() => dispatch({ type: 'tick' }), 1000);
-    return () => clearInterval(id);
-  }, [quiz.status]);
-
-  // Focus the input whenever play (re)starts
-  useEffect(() => {
-    if (quiz.status === 'running') inputRef.current?.focus();
-  }, [quiz.status]);
-
-  // Save the score of a logged-in player when a game ends
-  const previousStatus = useRef(quiz.status);
-  useEffect(() => {
-    const wasPlaying = previousStatus.current === 'running' || previousStatus.current === 'paused';
-    previousStatus.current = quiz.status;
-    if (!wasPlaying || quiz.status !== 'finished' || !player || quiz.found.length === 0) return;
-    const score = createScore({
-      id: Date.now().toString(),
-      found: quiz.found.length,
-      total: quiz.total,
-      elapsedSeconds: quiz.elapsedSeconds,
-      modes: settings.selectedModes,
-      lines: settings.selectedLines,
-      username: player.username,
-      hardcore,
-      date: new Date(),
-    });
-    setScores(prev => addScore(prev, score));
-  }, [quiz, player, hardcore, settings.selectedModes, settings.selectedLines, setScores]);
-
-  // Line headers stick below this header: expose its height to CSS
-  useEffect(() => {
-    const el = headerRef.current;
-    if (!el) return;
-    const update = () => document.documentElement.style.setProperty('--quiz-header-height', `${el.offsetHeight}px`);
-    update();
-    const observer = new ResizeObserver(update);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-
-  const handleInput = (value: string) => {
-    setInput(value);
-    const keys = lookupAnswer(answerIndex, value);
-    if (keys.some(key => !quiz.found.includes(key))) {
-      dispatch({ type: 'guess', keys });
-      setInput('');
-    }
-  };
-
-  // Voice: every station named in what the player says counts as typed.
-  const voice = useVoice((transcript) => {
-    if (quiz.status !== 'running') return;
-    const keys = findMentionedAnswers(spokenIndex, transcript);
-    if (keys.length > 0) dispatch({ type: 'guess', keys });
-  });
-  const stopVoice = voice.stop;
-  useEffect(() => {
-    if (quiz.status !== 'running') stopVoice();
-  }, [quiz.status, stopVoice]);
+  const { quiz, dispatch, playLines, openLines, lastFoundNames, voice, onInput } = useClassicQuiz(lines, settings, hardcore);
+  const { scores, deleteScore, clearScores } = useQuizScores(quiz, settings, player, hardcore);
+  const isComplete = quiz.total > 0 && quiz.found.size === quiz.total;
 
   const updateSettings = (patch: Partial<QuizSettings>) => setSettings(prev => ({ ...prev, ...patch }));
+  const setShowUnfound = useCallback((showUnfoundOnMap: boolean) => {
+    setSettings(prev => ({ ...prev, showUnfoundOnMap }));
+  }, [setSettings]);
 
   return (
     <div className="max-w-6xl mx-auto">
@@ -159,16 +68,11 @@ export function QuizGame({ lines }: { lines: Line[] }) {
       </div>
 
       <PlayBar
-        ref={headerRef}
         quiz={quiz}
-        input={input}
-        inputRef={inputRef}
-        lastFoundNames={quiz.lastFound.map(key => namesByKey.get(key) ?? key)}
+        lastFoundNames={lastFoundNames}
         voice={voice}
-        onInput={handleInput}
-        onStart={() => dispatch({ type: 'start' })}
-        onTogglePause={() => dispatch({ type: 'togglePause' })}
-        onStop={() => dispatch({ type: 'stop' })}
+        onInput={onInput}
+        dispatch={dispatch}
       />
 
       {showLogin && <LoginModal onLogin={login} onClose={() => setShowLogin(false)} />}
@@ -188,8 +92,8 @@ export function QuizGame({ lines }: { lines: Line[] }) {
           <ScoresPanel
             scores={scores}
             canEdit={player !== null}
-            onDelete={(id) => setScores(prev => prev.filter(score => score.id !== id))}
-            onClear={() => setScores([])}
+            onDelete={deleteScore}
+            onClear={clearScores}
             onClose={() => setShowScores(false)}
           />
         )}
@@ -223,23 +127,23 @@ export function QuizGame({ lines }: { lines: Line[] }) {
         {settings.showMap && playLines.length > 0 && (
           <StationMap
             lines={playLines}
-            found={foundSet}
+            found={quiz.found}
             highlighted={quiz.lastFound}
             revealAll={showAllAnswers || quiz.status === 'finished'}
             showUnfound={settings.showUnfoundOnMap}
-            onShowUnfoundChange={(showUnfoundOnMap) => updateSettings({ showUnfoundOnMap })}
+            onShowUnfoundChange={setShowUnfound}
           />
         )}
 
         {playLines.length > 0 ? (
           <QuizTable
             lines={playLines}
-            guessedStations={quiz.found}
+            found={quiz.found}
             showAllAnswers={showAllAnswers}
             gameEnded={quiz.status === 'finished'}
             showConnections={settings.showConnections}
             isAuthenticated={player !== null}
-            showLine={(id) => settings.includeFuture || openLines.has(id)}
+            openLines={settings.includeFuture ? undefined : openLines}
           />
         ) : (
           <div className="text-center py-12">

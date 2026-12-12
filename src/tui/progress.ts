@@ -31,6 +31,17 @@ interface Group {
   color?: string;
 }
 
+/** A session redraws on every keystroke and clock tick. Only new finds or Tab change the rows. */
+export function createProgress(lines: Line[]) {
+  let previous: { found: ReadonlySet<string>; grouping: Grouping; rows: GroupProgress[] } | undefined;
+  return (found: ReadonlySet<string>, grouping: Grouping) => {
+    if (previous?.found !== found || previous.grouping !== grouping) {
+      previous = { found, grouping, rows: progressBy(lines, found, grouping) };
+    }
+    return previous.rows;
+  };
+}
+
 const inParis = (stop: Stop) => stop.arrondissement >= 1 && stop.arrondissement <= 20;
 
 function arrondissementGroup(stop: Stop): Pick<Group, "label" | "order"> {

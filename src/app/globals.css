@@ -84,16 +84,6 @@ body {
   }
 }
 
-@layer utilities {
-  .industrial-border {
-    @apply border-2 border-border;
-  }
-
-  .glass {
-    @apply bg-card border-2 border-border;
-  }
-}
-
 @keyframes shake {
   0%,
   100% {

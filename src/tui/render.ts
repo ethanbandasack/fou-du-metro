@@ -7,7 +7,6 @@ export interface Screen {
   groups: GroupProgress[];
   /** What is being played, e.g. "Métro". */
   title: string;
-  found: number;
   total: number;
   elapsedSeconds: number;
   lastFoundNames: string[];
@@ -78,8 +77,8 @@ export function render(screen: Screen): string[] {
   const { state, groups, width, height, color } = screen;
   const rows = visibleRows(height);
 
-  const percent = screen.total > 0 ? Math.round((screen.found / screen.total) * 100) : 0;
-  const left = ` Fou du métro · ${screen.title} · ${screen.found} / ${screen.total} (${percent} %) · ${formatDuration(screen.elapsedSeconds)}`;
+  const percent = screen.total > 0 ? Math.round((state.found.size / screen.total) * 100) : 0;
+  const left = ` Fou du métro · ${screen.title} · ${state.found.size} / ${screen.total} (${percent} %) · ${formatDuration(screen.elapsedSeconds)}`;
   const right = `${GROUPING_LABELS[state.grouping]} [Tab] `;
   const header = left.length + right.length <= width ? left + " ".repeat(width - left.length - right.length) + right : fit(left, width);
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Line, Stop } from "@/domain/network";
-import { progressBy } from "@/tui/progress";
+import { createProgress, progressBy } from "@/tui/progress";
 
 const stop = (name: string, arrondissement: number, commune: string): Stop => ({
   id: name, key: name.toLowerCase(), name, lineId: "", mode: "METRO", order: 1, lat: 0, lon: 0,
@@ -15,6 +15,19 @@ const lines = [
   line("2", [stop("Nation", 12, "Paris"), stop("Anvers", 9, "Paris")]),
 ];
 const found = new Set(["nation", "la défense"]);
+
+describe("createProgress", () => {
+  it("reuses rows between redraws until the grouping or discoveries change", () => {
+    const progress = createProgress(lines);
+    const byLine = progress(found, "line");
+    expect(progress(found, "line")).toBe(byLine);
+    const all = progress(found, "global");
+    expect(all).toEqual([{ label: "Total", stations: [true, false, true, false] }]);
+    const next = new Set(found).add("anvers");
+    expect(progress(next, "global")).toEqual([{ label: "Total", stations: [true, false, true, true] }]);
+    expect(all[0].stations.at(-1)).toBe(false);
+  });
+});
 
 describe("progressBy", () => {
   it("lists each station once overall, line after line", () => {

@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { Station } from "@/domain/network";
-import { buildCategories, categoryFilter, findTargets, suggestStations } from "@/features/intersection/categories";
+import {
+  buildCategories, categoryFilter, findTargets, questionTargets, randomPick, type CategoryPick,
+} from "@/features/intersection/categories";
+import { indexMetroStations } from "@/features/intersection/stationIndex";
 
 const station = (name: string, overrides: Partial<Station> = {}): Station => ({
   name,
@@ -69,20 +72,64 @@ describe("findTargets", () => {
   });
 });
 
-describe("suggestStations", () => {
+describe("questionTargets", () => {
+  const lines: CategoryPick = { group: "groups", categoryId: "group-custom", custom: "4, 3bis" };
+  const district: CategoryPick = { group: "arr_single", categoryId: "arr-4", custom: "" };
+
+  it("applies every active pick, including custom filters, in network order", () => {
+    expect(questionTargets(stations, categories, [lines])).toEqual(["Cité", "Gambetta"]);
+    expect(questionTargets(stations, categories, [lines, district])).toEqual(["Cité"]);
+  });
+
+  it("leaves a question empty if its category is no longer available", () => {
+    expect(questionTargets(stations, categories, [lines, { ...district, categoryId: "absent" }])).toEqual([]);
+  });
+
+  it("picks a ready-to-play category when shuffling a group with custom options", () => {
+    const groups = [byId("group-custom"), byId("group-automatiques")];
+    expect(randomPick({ ...categories, groups }, "groups", () => 0)).toEqual({
+      group: "groups", categoryId: "group-automatiques", custom: "",
+    });
+  });
+});
+
+describe("indexMetroStations", () => {
+  const { suggest } = indexMetroStations(stations);
+
+  it("uses only metro stations and keeps the first card for a shared name", () => {
+    const first = station("Nation", { aliases: ["Nation", "Place de la Nation"] });
+    const other = station("Nation", { lines: ["2"] });
+    const noMetro = station("Auber", { lines: ["A"] });
+    const index = indexMetroStations([first, other, noMetro]);
+    expect(index.stations).toEqual([first, other]);
+    expect(index.byName.get("Nation")).toBe(first);
+    expect(index.answers).toEqual([
+      { key: "Nation", names: first.aliases },
+      { key: "Nation", names: other.aliases },
+    ]);
+    expect(index.suggest("Aub")).toEqual([]);
+  });
+
+  it("orders by the displayed name, even when an alias matches at the start", () => {
+    const alias = station("Albert", { aliases: ["Albert", "Cité"] });
+    const index = indexMetroStations([alias, station("Cité"), station("Gare de Cité")]);
+    expect(index.suggest("cite").map((s) => s.name)).toEqual(["Cité", "Gare de Cité", "Albert"]);
+    expect(index.suggest("gare").map((s) => s.name)).toEqual(["Gare de Cité"]);
+  });
+
   it("needs at least two characters", () => {
-    expect(suggestStations(stations, "n")).toEqual([]);
+    expect(suggest("n")).toEqual([]);
   });
 
   it("lists names starting with the input first, then other matches alphabetically", () => {
-    const result = suggestStations([...stations, station("Montparnasse"), station("Nationale")], "na");
+    const result = indexMetroStations([...stations, station("Montparnasse"), station("Nationale")]).suggest("na");
     expect(result.map((s) => s.name)).toEqual(["Nation", "Nationale", "Montparnasse"]);
   });
 
   it("searches aliases and caps the list", () => {
     const aliased = station("Saint-Lazare", { aliases: ["Saint-Lazare", "Auber"] });
-    expect(suggestStations([aliased], "aub").map((s) => s.name)).toEqual(["Saint-Lazare"]);
-    expect(suggestStations(stations, "a", 2)).toHaveLength(0);
-    expect(suggestStations(stations, "ti", 1)).toHaveLength(1);
+    expect(indexMetroStations([aliased]).suggest("aub").map((s) => s.name)).toEqual(["Saint-Lazare"]);
+    expect(suggest("a", 2)).toHaveLength(0);
+    expect(suggest("ti", 1)).toHaveLength(1);
   });
 });

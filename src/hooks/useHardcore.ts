@@ -1,5 +1,3 @@
-'use client';
-
 import { useLocalStorageState } from '@/hooks/useLocalStorageState';
 
 export const HARDCORE_STORAGE_KEY = 'metro-quiz-hardcore';

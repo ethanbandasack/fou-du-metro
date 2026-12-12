@@ -1,6 +1,4 @@
-'use client';
-
-import { useState, type FormEvent } from 'react';
+import { useState, type SubmitEvent } from 'react';
 import { X } from 'lucide-react';
 
 interface LoginModalProps {
@@ -13,7 +11,7 @@ export function LoginModal({ onLogin, onClose }: LoginModalProps) {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
-  const submit = async (event: FormEvent) => {
+  const submit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!code.trim()) return;
     setPending(true);

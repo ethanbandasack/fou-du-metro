@@ -6,13 +6,12 @@ import { initialTuiState } from "@/tui/state";
 const flags = (found: number, total: number) => Array.from({ length: total }, (_, i) => i < found);
 
 const screen = (overrides: Partial<Screen> = {}): Screen => ({
-  state: { ...initialTuiState("line"), input: "bas" },
+  state: { ...initialTuiState("line"), input: "bas", found: new Set(Array.from({ length: 30 }, (_, i) => String(i))) },
   groups: [
     { label: "Métro 1", stations: flags(5, 25) },
     { label: "Métro 2", stations: flags(25, 25) },
   ],
   title: "Métro",
-  found: 30,
   total: 321,
   elapsedSeconds: 75,
   lastFoundNames: ["Nation"],

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Line, Station, Stop } from "@/domain/network";
-import { answersOf, openLineIds, openStations, selectLines } from "@/domain/selection";
+import { answersOf, classicSelection, openLineIds, openStations, selectLines } from "@/domain/selection";
 
 const stop = (name: string, key = name.toLowerCase()): Stop => ({
   id: name, key, name, lineId: "", mode: "METRO", order: 1, lat: 0, lon: 0, arrondissement: 1, commune: "Paris", opening: null, connections: [],
@@ -32,6 +32,25 @@ describe("answersOf", () => {
       { key: "nation", names: ["Nation"] },
       { key: "bastille", names: ["Bastille"] },
     ]);
+  });
+});
+
+describe("classicSelection", () => {
+  it("uses the first spelling in play for feedback and keeps discovery order", () => {
+    const lines = [
+      line("1", "METRO", [stop("Châtelet", "chatelet"), stop("Nation")]),
+      line("4", "METRO", [stop("Chatelet", "chatelet")]),
+      line("A", "RER", [stop("Auber")]),
+    ];
+    const selection = classicSelection(lines, {
+      selectedModes: ["METRO"], selectedLines: [], includeFuture: false, today: "2026-12-12",
+    });
+    expect(selection.lines.map((l) => l.id)).toEqual(["1", "4"]);
+    expect(selection.answers).toEqual([
+      { key: "chatelet", names: ["Châtelet", "Chatelet"] },
+      { key: "nation", names: ["Nation"] },
+    ]);
+    expect(selection.namesOf(["nation", "chatelet", "auber"])).toEqual(["Nation", "Châtelet", "auber"]);
   });
 });
 

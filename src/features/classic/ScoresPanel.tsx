@@ -1,5 +1,3 @@
-'use client';
-
 import { LogIn, Trash2, X } from 'lucide-react';
 import { formatDuration } from '@/domain/format';
 import type { QuizScore } from '@/features/classic/scores';

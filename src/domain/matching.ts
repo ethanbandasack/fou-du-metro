@@ -6,6 +6,34 @@ export interface Answer {
   names: string[];
 }
 
+/** New discoveries for a classic round, or null when the input adds nothing. */
+export function recordAnswers(found: ReadonlySet<string>, keys: readonly string[]) {
+  if (!keys.length) return null;
+  const lastFound = [...new Set(keys)].filter((key) => !found.has(key));
+  if (!lastFound.length) return null;
+  return { found: new Set([...found, ...lastFound]), lastFound };
+}
+
+export interface AnswerMatcher {
+  typed(input: string): string[];
+  pasted(text: string): string[];
+  spoken(transcript: string): string[];
+}
+
+/** One selection and difficulty. Build the phonetic index only if a transcript arrives. */
+export function createMatcher(answers: readonly Answer[], hardcore: boolean): AnswerMatcher {
+  const written = buildAnswerIndex(answers, { hardcore });
+  let spoken: AnswerIndex | undefined;
+  return {
+    typed: (input) => lookupAnswer(written, input),
+    pasted: (text) => findMentionedAnswers(written, text),
+    spoken(transcript) {
+      spoken ??= buildAnswerIndex(answers, { hardcore, spoken: true });
+      return findMentionedAnswers(spoken, transcript);
+    },
+  };
+}
+
 export interface AnswerIndex {
   /** How a name or an input is compared. */
   form: (name: string) => string;
@@ -46,7 +74,7 @@ function shortForms(name: string): string[] {
 export function buildAnswerIndex(answers: readonly Answer[], { hardcore = false, spoken = false } = {}): AnswerIndex {
   const form = !hardcore ? normalizeName : spoken ? simplifyName : exactForm;
   const index: AnswerIndex = { form, full: new Map(), partial: new Map() };
-  const sounds = spoken ? { full: new Map(), partial: new Map(), byInitial: new Map() } : undefined;
+  const sounds: AnswerIndex["sounds"] = spoken ? { full: new Map(), partial: new Map(), byInitial: new Map() } : undefined;
   if (sounds) index.sounds = sounds;
   for (const { key, names } of answers) {
     for (const name of names) {
@@ -61,8 +89,15 @@ export function buildAnswerIndex(answers: readonly Answer[], { hardcore = false,
       }
     }
   }
-  for (const [sound, keys] of sounds ? [...sounds.full, ...sounds.partial] : []) {
-    sounds!.byInitial.set(sound[0], [...(sounds!.byInitial.get(sound[0]) ?? []), [sound, keys]]);
+  if (sounds) {
+    for (const entries of [sounds.full, sounds.partial]) {
+      for (const [sound, keys] of entries) {
+        const initial = sound[0];
+        const bucket = sounds.byInitial.get(initial) ?? [];
+        bucket.push([sound, keys]);
+        sounds.byInitial.set(initial, bucket);
+      }
+    }
   }
   return index;
 }
@@ -129,7 +164,7 @@ const MAX_NAME_WORDS = 8;
  */
 export function findMentionedAnswers(index: AnswerIndex, transcript: string): string[] {
   const words = transcript.split(/\s+/).filter(Boolean);
-  const keys: string[] = [];
+  const keys = new Set<string>();
   const longestRun = (start: number, lookup: (index: AnswerIndex, input: string) => string[]) => {
     for (let end = Math.min(words.length, start + MAX_NAME_WORDS); end > start; end--) {
       const found = lookup(index, words.slice(start, end).join(" "));
@@ -140,8 +175,8 @@ export function findMentionedAnswers(index: AnswerIndex, transcript: string): st
   let start = 0;
   while (start < words.length) {
     const run = longestRun(start, lookupAnswer) ?? longestRun(start, nearestAnswer);
-    if (run) keys.push(...run.found.filter((key) => !keys.includes(key)));
+    if (run) run.found.forEach((key) => keys.add(key));
     start += run?.length ?? 1;
   }
-  return keys;
+  return [...keys];
 }

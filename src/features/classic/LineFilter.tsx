@@ -1,5 +1,3 @@
-'use client';
-
 import { LineBadge } from '@/components/LineBadge';
 import { MODE_LABELS, MODES } from '@/domain/lines';
 import type { Line } from '@/domain/network';

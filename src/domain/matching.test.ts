@@ -1,5 +1,46 @@
 import { describe, expect, it } from "vitest";
-import { buildAnswerIndex, findMentionedAnswers, lookupAnswer } from "@/domain/matching";
+import { buildAnswerIndex, createMatcher, findMentionedAnswers, lookupAnswer, recordAnswers } from "@/domain/matching";
+
+describe("recordAnswers", () => {
+  it("adds each new key once, in discovery order, without changing previous finds", () => {
+    const found = new Set(["nation"]);
+    const next = recordAnswers(found, ["bastille", "nation", "bastille", "lyon"]);
+    expect([...next!.found]).toEqual(["nation", "bastille", "lyon"]);
+    expect(next!.lastFound).toEqual(["bastille", "lyon"]);
+    expect([...found]).toEqual(["nation"]);
+  });
+
+  it("reports no change for a prefix or repeated answer", () => {
+    const found = new Set(["nation"]);
+    expect(recordAnswers(found, [])).toBeNull();
+    expect(recordAnswers(found, ["nation"])).toBeNull();
+  });
+});
+
+describe("createMatcher", () => {
+  const answers = [
+    { key: "etoile", names: ["Charles de Gaulle - Étoile"] },
+    { key: "invalides", names: ["Invalides"] },
+    { key: "lyon", names: ["Gare de Lyon"] },
+  ];
+
+  it("uses whole input for typing, written names for paste and sounds for speech", () => {
+    const matcher = createMatcher(answers, false);
+    expect(matcher.typed("étoile")).toEqual(["etoile"]);
+    expect(matcher.typed("étoile et Lyon")).toEqual([]);
+    expect(matcher.pasted("étoile et Lyon et invalide")).toEqual(["etoile", "lyon"]);
+    expect(matcher.spoken("étoile et Lyon et invalide")).toEqual(["etoile", "lyon", "invalides"]);
+    expect(matcher.typed("invalide")).toEqual([]);
+  });
+
+  it("keeps all three channels in hardcore and deduplicates growing transcripts in order", () => {
+    const matcher = createMatcher(answers, true);
+    expect(matcher.typed("Charles de Gaulle Etoile")).toEqual([]);
+    expect(matcher.pasted("Charles de Gaulle Étoile et Lyon")).toEqual(["etoile"]);
+    expect(matcher.spoken("Étoile et Lyon")).toEqual([]);
+    expect(matcher.spoken("Gare de Lyon et Charles de Gaulle Etoile et gare de Lyon")).toEqual(["lyon", "etoile"]);
+  });
+});
 
 const index = buildAnswerIndex(
   [

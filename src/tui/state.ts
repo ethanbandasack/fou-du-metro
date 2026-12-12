@@ -1,10 +1,10 @@
-import { findMentionedAnswers, lookupAnswer, type AnswerIndex } from "@/domain/matching";
+import { recordAnswers, type AnswerMatcher } from "@/domain/matching";
 import { GROUPINGS, type Grouping } from "@/tui/progress";
 
 export interface TuiState {
   input: string;
   /** Found answer keys, in discovery order. */
-  found: string[];
+  found: ReadonlySet<string>;
   /** Keys found by the latest guess. */
   lastFound: string[];
   grouping: Grouping;
@@ -14,12 +14,6 @@ export interface TuiState {
   feedback: string;
   /** What the microphone heard last. */
   heard: string;
-}
-
-/** Keyboard text is matched as written; what the microphone hears, by sound (see buildAnswerIndex). */
-export interface TuiIndexes {
-  typed: AnswerIndex;
-  spoken: AnswerIndex;
 }
 
 export type TuiAction =
@@ -36,47 +30,31 @@ export type TuiAction =
   | { type: "scroll"; delta: number; max: number };
 
 export function initialTuiState(grouping: Grouping): TuiState {
-  return { input: "", found: [], lastFound: [], grouping, scroll: 0, feedback: "", heard: "" };
+  return { input: "", found: new Set(), lastFound: [], grouping, scroll: 0, feedback: "", heard: "" };
 }
 
 /** Enough words for the longest name and what came just before it. */
 const RECENT_WORDS = 24;
 
-const record = (state: TuiState, fresh: string[]): TuiState => ({
-  ...state,
-  input: "",
-  found: [...state.found, ...fresh],
-  lastFound: fresh,
-  feedback: "",
-});
-
-/** Records the keys of `input` that are new; stations are revealed as soon as their name is complete. */
-function guess(state: TuiState, input: string, index: AnswerIndex): TuiState {
-  const fresh = lookupAnswer(index, input).filter((key) => !state.found.includes(key));
-  return fresh.length === 0 ? { ...state, input } : record(state, fresh);
-}
-
-/** Pasted words wait in the input until they name a station, which may span several pastes. */
-function paste(state: TuiState, input: string, index: AnswerIndex): TuiState {
-  const named = findMentionedAnswers(index, input);
-  if (named.length === 0) return { ...state, input };
-  const fresh = named.filter((key) => !state.found.includes(key));
-  if (fresh.length === 0) return { ...state, input: "", feedback: `« ${input.trim()} » : déjà trouvée` };
-  return record(state, fresh);
-}
-
-export function tuiReducer(state: TuiState, action: TuiAction, indexes: TuiIndexes): TuiState {
+export function tuiReducer(state: TuiState, action: TuiAction, matcher: AnswerMatcher): TuiState {
   switch (action.type) {
     case "type":
-      return guess(state, state.input + action.text, indexes.typed);
-    case "paste":
-      return paste(state, state.input + action.text, indexes.typed);
+    case "paste": {
+      const input = state.input + action.text;
+      const named = action.type === "paste" ? matcher.pasted(input) : matcher.typed(input);
+      const progress = recordAnswers(state.found, named);
+      if (progress) return { ...state, ...progress, input: "", feedback: "" };
+      if (action.type === "paste" && named.length > 0) {
+        return { ...state, input: "", feedback: `« ${input.trim()} » : déjà trouvée` };
+      }
+      return { ...state, input };
+    }
     case "hear": {
       // Earlier words were read with earlier transcripts.
       const recent = action.transcript.split(/\s+/).slice(-RECENT_WORDS).join(" ");
-      const fresh = findMentionedAnswers(indexes.spoken, recent).filter((key) => !state.found.includes(key));
+      const progress = recordAnswers(state.found, matcher.spoken(recent));
       const heard = { ...state, heard: action.transcript };
-      return fresh.length === 0 ? heard : { ...heard, found: [...state.found, ...fresh], lastFound: fresh, feedback: "" };
+      return progress ? { ...heard, ...progress, feedback: "" } : heard;
     }
     case "notice":
       return { ...state, feedback: action.text };
@@ -87,7 +65,7 @@ export function tuiReducer(state: TuiState, action: TuiAction, indexes: TuiIndex
     case "submit": {
       const input = state.input.trim();
       if (!input) return state;
-      const known = lookupAnswer(indexes.typed, input).length > 0;
+      const known = matcher.typed(input).length > 0;
       return { ...state, input: "", feedback: `« ${input} » : ${known ? "déjà trouvée" : "aucune gare"}` };
     }
     case "nextGrouping": {
