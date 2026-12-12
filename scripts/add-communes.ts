@@ -6,20 +6,11 @@
  * Usage: npm run data:communes [-- --force]   (--force refreshes existing values)
  */
 import fs from "node:fs";
+import { communeAt } from "@/server/communes";
 
 const FILE = "src/data/stations.csv";
-const API = "https://geo.api.gouv.fr/communes";
 const CONCURRENCY = 5;
 const force = process.argv.includes("--force");
-
-async function communeAt(lat: string, lon: string): Promise<string> {
-  const response = await fetch(`${API}?lat=${lat}&lon=${lon}&fields=nom`);
-  if (!response.ok) throw new Error(`${API} answered ${response.status} for ${lat},${lon}`);
-  const [commune] = (await response.json()) as { nom: string }[];
-  if (!commune) throw new Error(`no commune at ${lat},${lon}`);
-  if (commune.nom.includes(",")) throw new Error(`commune name with a comma: ${commune.nom}`);
-  return commune.nom;
-}
 
 async function main() {
   const [header, ...rows] = fs.readFileSync(FILE, "utf8").split(/\r?\n/).filter((line) => line.trim() !== "");

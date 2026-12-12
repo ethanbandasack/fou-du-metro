@@ -53,7 +53,8 @@ server date to the current UTC date for station openings.
 - `domain/lines.ts`: modes, line ids (`3B` -> `3bis`), IDFM palette, labels, sort order.
 - `domain/names.ts`: name normalization; `phoneticKey`, roughly how a French name sounds.
 - `domain/csv.ts`: strict parser and writer for `stations.csv` (throws with a line number).
-- `domain/network.ts`: `buildNetwork`, groups rows by transfer zone, adds corridors, computes connections, orders lines.
+- `domain/network.ts` groups rows by transfer zone. It indexes every alias in network order,
+  links nearby corridor ends, and uses the same reachable stops for connections and station flags.
 - `domain/selection.ts` filters lines and stations by mode, line and opening date.
   `classicSelection` gives the browser and terminal the same lines, answer keys and feedback names.
 - `domain/matching.ts` provides `createMatcher` for one set of answers and difficulty.
@@ -62,7 +63,7 @@ server date to the current UTC date for station openings.
   with accents. The first transcript builds a separate index for phonetic matches and
   close spellings. Dictation in hardcore still requires every word. Both classic clients
   use `recordAnswers` to count new keys once in discovery order.
-- `domain/format.ts`: durations.
+- `domain/format.ts` formats durations and UTC opening dates.
 - `domain/geo.ts`: projection to kilometres, map framing and zoom, line paths cut at branch jumps.
 - In `features/classic`, `quizReducer` owns the round, input, found keys and clock.
   `useClassicQuiz` connects it to the selection, timer and dictation. `useQuizScores` saves
@@ -84,6 +85,21 @@ server date to the current UTC date for station openings.
   compiles `listen.swift` into `node_modules/.cache` and streams transcripts as `hear` actions.
 - `hooks/useLocalStorageState.ts`: localStorage through `useSyncExternalStore`, shared by every
   component using a key (scores, player, settings); `hooks/useHardcore.ts` is one such shared flag.
+
+## Data maintenance
+
+`server/loadNetwork.ts` reads each file once. `server/lineFiles.ts` keeps the original
+YAML fields alongside the normalized line order so the importer can save a changed
+station list. Only the normalized order enters `buildNetwork`.
+
+The scripts use `server/idfm/client.ts` for exports and `server/communes.ts` for
+geographic lookups. The IDFM parsers in `official.ts` and the matching and import
+rules in `audit.ts`, `dedupe.ts`, `importRows.ts` and `order.ts` run without network
+access. Matching and insertion share the distance calculation in `distance.ts`.
+The map uses a separate projection for SVG coordinates.
+
+See [Testing maintenance changes](DATA.md#testing-maintenance-changes) for comparing
+script runs against fixed responses without modifying the repository data.
 
 ## Testing
 

@@ -1,10 +1,10 @@
 import { parseArgs } from "node:util";
-import { MODES, normalizeLineId, type Mode } from "@/domain/lines";
+import { isMode, normalizeLineId, type Mode } from "@/domain/lines";
 import type { Grouping } from "@/tui/progress";
 
 export interface TuiOptions {
   /** Empty means every mode. */
-  modes: string[];
+  modes: Mode[];
   /** Empty means every line of the modes. */
   lines: string[];
   grouping: Grouping;
@@ -64,15 +64,19 @@ export function parseOptions(argv: string[], env: Record<string, string | undefi
     },
   });
 
-  const modeNames = list(values.modes ?? "metro").map((mode) => mode.toUpperCase());
-  for (const mode of modeNames) {
-    if (mode !== "ALL" && !MODES.includes(mode as Mode)) throw new Error(`Mode inconnu : ${mode.toLowerCase()}\n\n${USAGE}`);
+  const modes: Mode[] = [];
+  let all = false;
+  for (const name of list(values.modes ?? "metro")) {
+    const mode = name.toUpperCase();
+    if (mode === "ALL") all = true;
+    else if (isMode(mode)) modes.push(mode);
+    else throw new Error(`Mode inconnu : ${mode.toLowerCase()}\n\n${USAGE}`);
   }
   const grouping = GROUPING_NAMES[(values.group ?? "ligne").toLowerCase()];
   if (!grouping) throw new Error(`Regroupement inconnu : ${values.group}\n\n${USAGE}`);
 
   return {
-    modes: modeNames.includes("ALL") ? [] : modeNames,
+    modes: all ? [] : modes,
     lines: list(values.lines).map(normalizeLineId),
     grouping,
     color: !values["no-color"] && !env.NO_COLOR,

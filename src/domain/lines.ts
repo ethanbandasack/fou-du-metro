@@ -1,7 +1,12 @@
-export type Mode = "METRO" | "RER" | "TRANSILIEN" | "TRAIN" | "TRAMWAY" | "VAL" | "CABLE";
-
 /** Display order of transport modes. */
-export const MODES: readonly Mode[] = ["METRO", "TRAMWAY", "CABLE", "RER", "TRANSILIEN", "VAL", "TRAIN"];
+export const MODES = ["METRO", "TRAMWAY", "CABLE", "RER", "TRANSILIEN", "VAL", "TRAIN"] as const;
+export type Mode = (typeof MODES)[number];
+
+const modeOrder = (mode: string) => MODES.findIndex((value) => value === mode);
+
+export function isMode(mode: string): mode is Mode {
+  return modeOrder(mode) !== -1;
+}
 
 export const MODE_LABELS: Record<Mode, string> = {
   METRO: "Métro",
@@ -108,9 +113,20 @@ export function isMetroLine(lineId: string): boolean {
   return /^\d+(bis)?$/i.test(lineId);
 }
 
+/** Keep input order for both lines and their stops, including ties in the official data. */
+export function groupByLine<T extends { lineId: string }>(stops: readonly T[]): Map<string, T[]> {
+  const lines = new Map<string, T[]>();
+  for (const stop of stops) {
+    const group = lines.get(stop.lineId);
+    if (group) group.push(stop);
+    else lines.set(stop.lineId, [stop]);
+  }
+  return lines;
+}
+
 /** Mode display order, then natural order of ids (3 < 3bis < 14, T2 < T10). */
 export function compareLines(a: { mode: string; id: string }, b: { mode: string; id: string }): number {
-  const byMode = MODES.indexOf(a.mode as Mode) - MODES.indexOf(b.mode as Mode);
+  const byMode = modeOrder(a.mode) - modeOrder(b.mode);
   if (byMode !== 0) return byMode;
   return a.id.localeCompare(b.id, "fr", { numeric: true, sensitivity: "base" });
 }

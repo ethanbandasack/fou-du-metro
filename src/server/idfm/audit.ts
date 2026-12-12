@@ -1,6 +1,9 @@
 import type { StopRow } from "@/domain/csv";
-import { lineColors } from "@/domain/lines";
+import { utcDay } from "@/domain/format";
+import { groupByLine, lineColors } from "@/domain/lines";
 import { simplifyName } from "@/domain/names";
+import { isOpen } from "@/domain/selection";
+import { distanceKm } from "@/server/idfm/distance";
 import type { OfficialLine, OfficialStop } from "@/server/idfm/official";
 
 /** Differences between the local data and IDFM open data. */
@@ -19,8 +22,6 @@ const MAX_MATCH_KM = 1.5;
 const MIN_MATCH_SCORE = -0.5;
 const STOP_WORDS = new Set(["de", "la", "le", "les", "du", "des", "d", "l", "gare", "et"]);
 
-const km = (a: { lat: number; lon: number }, b: { lat: number; lon: number }) =>
-  Math.hypot((a.lat - b.lat) * 110.574, (a.lon - b.lon) * 73.3);
 const bare = (name: string) => simplifyName(name.replace(/\([^)]*\)/g, ""));
 const words = (name: string) =>
   new Set(name.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").match(/[a-z0-9]+/g)?.filter((w) => !STOP_WORDS.has(w)));
@@ -42,16 +43,16 @@ function nameSimilarity(local: string, official: string): number {
 export function matchRows(
   rows: StopRow[],
   official: OfficialStop[],
-  today: string = new Date().toISOString().slice(0, 10),
+  today = utcDay(new Date()),
 ): Map<StopRow, OfficialStop> {
   const matches = new Map<StopRow, OfficialStop>();
+  const byLine = groupByLine(official);
   for (const row of rows) {
-    if (row.opening && row.opening > today) continue;
+    if (!isOpen(row.opening, today)) continue;
     let best: OfficialStop | undefined;
     let bestScore = MIN_MATCH_SCORE;
-    for (const stop of official) {
-      if (stop.lineId !== row.lineId) continue;
-      const distance = km(row, stop);
+    for (const stop of byLine.get(row.lineId) ?? []) {
+      const distance = distanceKm(row, stop);
       if (distance > MAX_MATCH_KM) continue;
       const score = nameSimilarity(row.name, stop.name) - distance;
       if (score > bestScore) [best, bestScore] = [stop, score];
@@ -59,6 +60,11 @@ export function matchRows(
     if (best) matches.set(row, best);
   }
   return matches;
+}
+
+/** Only open stops missing from the official network are reported or removed. */
+export function unmatchedRows(rows: StopRow[], matches: ReadonlyMap<StopRow, OfficialStop>, today: string): StopRow[] {
+  return rows.filter((row) => isOpen(row.opening, today) && !matches.has(row));
 }
 
 /**
@@ -76,12 +82,14 @@ export function missingStops(rows: StopRow[], official: OfficialStop[], matched:
   });
 }
 
-export function auditNetwork(input: { rows: StopRow[]; official: OfficialStop[]; officialLines: OfficialLine[] }): Audit {
+export function auditNetwork(
+  input: { rows: StopRow[]; official: OfficialStop[]; officialLines: OfficialLine[] },
+  today = utcDay(new Date()),
+): Audit {
   const { rows, official, officialLines } = input;
-  const matches = matchRows(rows, official);
+  const matches = matchRows(rows, official, today);
   const matched = new Set(matches.values());
   const localLines = new Set(rows.map((row) => row.lineId));
-  const today = new Date().toISOString().slice(0, 10);
 
   const zones = rows.flatMap((row) => {
     const officialZone = matches.get(row)?.zdcId;
@@ -98,8 +106,7 @@ export function auditNetwork(input: { rows: StopRow[]; official: OfficialStop[];
   });
 
   return {
-    // Future stations are not in the open-network data yet.
-    unmatched: rows.filter((row) => !matches.has(row) && !(row.opening && row.opening > today)).map(({ lineId, name }) => ({ lineId, name })),
+    unmatched: unmatchedRows(rows, matches, today).map(({ lineId, name }) => ({ lineId, name })),
     missing: missingStops(rows, official, matched).map(({ lineId, name }) => ({ lineId, name })),
     zones,
     colors,

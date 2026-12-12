@@ -26,6 +26,12 @@ describe("parseOptions", () => {
 
   it("plays the whole network with --modes all", () => {
     expect(parseOptions(["--modes", "all"], {}).modes).toEqual([]);
+    expect(parseOptions(["--modes", "Metro, ALL, rer"], {}).modes).toEqual([]);
+    expect(() => parseOptions(["--modes", "all,bus"], {})).toThrow("Mode inconnu : bus");
+  });
+
+  it("preserves the provided mode order and repeated values", () => {
+    expect(parseOptions(["--modes", "rer, CABLE, metro, rer"], {}).modes).toEqual(["RER", "CABLE", "METRO", "RER"]);
   });
 
   it("listens to the microphone with --voice", () => {

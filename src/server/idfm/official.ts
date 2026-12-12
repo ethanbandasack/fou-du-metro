@@ -1,13 +1,5 @@
 import { normalizeLineId, type LineColors, type Mode } from "@/domain/lines";
 
-/**
- * Île-de-France Mobilités open data (Opendatasoft Explore API v2.1, no key):
- * - emplacement-des-gares-idf: one record per rail station and line, with its transfer zone (ZdC)
- * - referentiel-des-lignes: every line with its official web colors
- * See docs/DATA-SOURCES.md.
- */
-export const IDFM_API = "https://data.iledefrance-mobilites.fr/api/explore/v2.1/catalog/datasets";
-
 /** A station served by a line, as published by IDFM. */
 export interface OfficialStop {
   name: string;

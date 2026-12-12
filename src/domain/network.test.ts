@@ -29,6 +29,16 @@ const order = (lineId: string, stations: string[], mode: LineOrder["mode"] = "ME
 });
 
 describe("buildNetwork", () => {
+  it("uses the last matching row on the requested line and mode", () => {
+    const rows = [
+      row("Gare de Nation", "1"),
+      row("Nation", "1", { lat: 48.8 }),
+      row("Nation", "1", { lat: 48.9, mode: "TRAIN" }),
+    ];
+    const { lines } = buildNetwork({ rows, lineOrders: [order("1", ["Nation"])], corridors: [] });
+    expect(lines[0].stops).toMatchObject([{ name: "Nation", lat: 48.8, mode: "METRO" }]);
+  });
+
   it("orders the stops of a line by its YAML list and drops unlisted stops", () => {
     const rows = [row("B", "1", { lat: 48.0 }), row("A", "1", { lat: 48.1 }), row("Ghost", "1", { lat: 48.2 })];
     const { lines } = buildNetwork({ rows, lineOrders: [order("1", ["a", "B"])], corridors: [] });
@@ -110,6 +120,25 @@ describe("buildNetwork", () => {
     const rows = [row("Opéra", "3", { zone: "z1" }), row("Auber", "A", { mode: "RER", zone: "z2", lat: 49 })];
     const { stations } = buildNetwork({ rows, lineOrders: [], corridors: [{ name1: "Opéra", name2: "Auber" }] });
     expect(stations[0].hasRer).toBe(false);
+  });
+
+  it("uses every nearby zone named by a corridor alias, in network order, without following a second link", () => {
+    const rows = [
+      row("Opéra", "3", { zone: "z1" }),
+      row("Centre", "7", { zone: "z2" }),
+      row("Auber", "A", { zone: "z3", mode: "RER" }),
+      row("Gare d'Auber", "8", { zone: "z2" }),
+      row("Auber", "4", { zone: "z4", lat: 49 }),
+      row("Tram", "T1", { zone: "z5", mode: "TRAMWAY" }),
+    ];
+    const { lines, stations } = buildNetwork({
+      rows,
+      lineOrders: [order("3", ["Opéra"])],
+      corridors: [{ name1: "OPERA", name2: "Auber" }, { name1: "Auber", name2: "Tram" }],
+    });
+    expect(lines[0].stops[0].connections).toEqual(["7", "8", "A"]);
+    expect(stations[0]).toMatchObject({ hasRer: true, hasTram: false });
+    expect(stations[1].hasTram).toBe(true);
   });
 
   it("derives tram connections from the lines of the zone", () => {

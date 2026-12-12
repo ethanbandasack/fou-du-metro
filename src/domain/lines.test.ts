@@ -1,5 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { compareLines, isMetroLine, lineColors, lineLabel, lineShortId, normalizeLineId } from "@/domain/lines";
+import { compareLines, groupByLine, isMetroLine, isMode, lineColors, lineLabel, lineShortId, MODES, normalizeLineId } from "@/domain/lines";
+
+it("recognizes exactly the canonical transport modes", () => {
+  expect(MODES.every(isMode)).toBe(true);
+  expect(["metro", "ALL", "BUS", ""].some(isMode)).toBe(false);
+});
+
+it("groups stops by line in first-seen order and preserves row identity", () => {
+  const rows = [{ lineId: "2", name: "Anvers" }, { lineId: "1", name: "Nation" }, { lineId: "2", name: "Nation" }];
+  const grouped = groupByLine(rows);
+  expect([...grouped.keys()]).toEqual(["2", "1"]);
+  expect(grouped.get("2")).toEqual([rows[0], rows[2]]);
+  expect(grouped.get("1")?.[0]).toBe(rows[1]);
+});
 
 describe("normalizeLineId", () => {
   it.each([

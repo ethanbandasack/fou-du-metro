@@ -90,6 +90,20 @@ diff (branching or circular lines may need their order fixed by hand, like line 
 side, connections that differ from the official transfer zones and colors that differ from the official
 ones. Sources and the migration plan: [DATA-SOURCES.md](DATA-SOURCES.md).
 
+## Testing maintenance changes
+
+Run `npm test -- src/server` for the focused checks. For end-to-end comparisons,
+start each script from a fresh temporary directory containing a small `src/data/` tree.
+Use the same date and stubbed IDFM and commune responses for both revisions.
+
+- Include two spellings in one zone, a wrong zone, an unmatched row, a future station,
+  a planned stop near an existing terminus, and a new line. Keep an extra YAML field
+  and a numeric line id to check that editing the order preserves the rest of the file.
+- Compare the audit, zone sync, commune refresh and each import flag separately, then
+  all import flags together. Check the requested URLs, messages and resulting files.
+- Verify that the open network excludes future stops, the import keeps their dates,
+  and existing stations keep their relative order when new ones are inserted.
+
 ## Untracked files
 
 - `src/data/users.json`: login codes for `/api/auth` (`[{ id, username, hash, createdAt }]`).

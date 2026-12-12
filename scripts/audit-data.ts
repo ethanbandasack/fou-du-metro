@@ -6,26 +6,12 @@
  * Usage: npm run data:audit
  */
 import { auditNetwork, formatAudit } from "@/server/idfm/audit";
-import { IDFM_API, parseOfficialLines, parseOfficialStops } from "@/server/idfm/official";
+import { fetchOfficialLines, fetchOfficialStops } from "@/server/idfm/client";
 import { loadSources } from "@/server/loadNetwork";
 
-async function fetchExport(dataset: string, where?: string): Promise<unknown[]> {
-  const query = where ? `?where=${encodeURIComponent(where)}` : "";
-  const response = await fetch(`${IDFM_API}/${dataset}/exports/json${query}`);
-  if (!response.ok) throw new Error(`${dataset}: HTTP ${response.status}`);
-  return (await response.json()) as unknown[];
-}
-
 async function main() {
-  const [stations, lines] = await Promise.all([
-    fetchExport("emplacement-des-gares-idf"),
-    fetchExport("referentiel-des-lignes", 'transportmode in ("metro", "rail", "tram", "funicular", "cableway")'),
-  ]);
-  const audit = auditNetwork({
-    rows: loadSources().rows,
-    official: parseOfficialStops(stations),
-    officialLines: parseOfficialLines(lines),
-  });
+  const [official, officialLines] = await Promise.all([fetchOfficialStops(), fetchOfficialLines()]);
+  const audit = auditNetwork({ rows: loadSources().rows, official, officialLines });
   console.log(formatAudit(audit));
 }
 

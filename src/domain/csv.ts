@@ -1,4 +1,4 @@
-import { MODES, normalizeLineId, type Mode } from "@/domain/lines";
+import { isMode, normalizeLineId, type Mode } from "@/domain/lines";
 
 /** One row of `stations.csv`: a station served by one line. */
 export interface StopRow {
@@ -60,7 +60,7 @@ function parseRow(line: string, lineNumber: number): StopRow {
   const [historicFigure, colorInName, openedAfter1980, leftBank] = rest.slice(0, 4).map((f) => f === "1");
   const commune = rest[4].trim();
   if (!commune) fail(`"commune" is empty`);
-  if (!MODES.includes(mode as Mode)) fail(`unknown mode "${mode}"`);
+  if (!isMode(mode)) return fail(`unknown mode "${mode}"`);
   const number = (value: string, column: string) => {
     const parsed = Number(value);
     return Number.isFinite(parsed) ? parsed : fail(`"${column}" is not a number`);
@@ -69,7 +69,7 @@ function parseRow(line: string, lineNumber: number): StopRow {
   return {
     name,
     lineId: normalizeLineId(line_),
-    mode: mode as Mode,
+    mode,
     order: number(order, "order"),
     lat: number(lat, "lat"),
     lon: number(lon, "lon"),
