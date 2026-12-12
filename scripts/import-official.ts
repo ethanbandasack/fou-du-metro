@@ -22,7 +22,7 @@ import { normalizeName } from "@/domain/names";
 import { matchRows, missingStops, unmatchedRows } from "@/server/idfm/audit";
 import { fetchOfficialStops, fetchProjectStops } from "@/server/idfm/client";
 import { dedupeByZone } from "@/server/idfm/dedupe";
-import { distanceKm } from "@/server/idfm/distance";
+import { findTemplate, importedRow, missingProjectStops } from "@/server/idfm/importRows";
 import type { OfficialStop } from "@/server/idfm/official";
 import { extendLine } from "@/server/idfm/order";
 import { loadSources } from "@/server/loadNetwork";
@@ -67,33 +67,6 @@ async function placeOf(lat: number, lon: number): Promise<{ commune: string; arr
   return { commune: "Paris", arrondissement: Number(arrondissement.code) - 75100 };
 }
 
-async function newRow(stop: OfficialStop, rows: StopRow[]): Promise<{ row: StopRow; curated: boolean }> {
-  const template =
-    rows.find((r) => stop.zdcId !== "" && r.zone === stop.zdcId) ??
-    rows.find((r) => normalizeName(r.name) === normalizeName(stop.name) && distanceKm(r, stop) < 1);
-  const place = template ?? (await placeOf(stop.lat, stop.lon));
-  const opened = stop.openedOn && stop.openedOn <= today ? stop.openedOn : null;
-  return {
-    curated: template !== undefined,
-    row: {
-      name: stop.name,
-      lineId: stop.lineId,
-      mode: stop.mode,
-      order: 0,
-      lat: stop.lat,
-      lon: stop.lon,
-      arrondissement: place.arrondissement,
-      historicFigure: template?.historicFigure ?? false,
-      colorInName: template?.colorInName ?? false,
-      openedAfter1980: template?.openedAfter1980 ?? (opened ?? stop.openedOn ?? "9999") >= "1981",
-      leftBank: template?.leftBank ?? false,
-      commune: place.commune,
-      zone: stop.zdcId,
-      opening: stop.openedOn && stop.openedOn > today ? stop.openedOn : null,
-    },
-  };
-}
-
 async function main() {
   const add = process.argv.includes("--add");
   const remove = process.argv.includes("--remove");
@@ -136,10 +109,12 @@ async function main() {
   const addStops = async (missing: OfficialStop[]) => {
     const added: StopRow[] = [];
     for (const stop of missing) {
-      const { row, curated } = await newRow(stop, rows);
+      const template = findTemplate(rows, stop);
+      const details = template ?? (await placeOf(stop.lat, stop.lon));
+      const row = importedRow(stop, details, today);
       added.push(row);
-      rows = [...rows, row];
-      console.log(`+ added ${row.lineId} · ${row.name}${row.opening ? ` (opens ${row.opening})` : ""}${curated ? "" : "  [curated columns to review]"}`);
+      rows.push(row);
+      console.log(`+ added ${row.lineId} · ${row.name}${row.opening ? ` (opens ${row.opening})` : ""}${template ? "" : "  [curated columns to review]"}`);
     }
     for (const [lineId, newcomers] of groupByLine(added)) {
       let file = lineFiles.find((f) => sameLine(f, newcomers[0]));
@@ -161,10 +136,7 @@ async function main() {
 
   if (projects) {
     const planned = await fetchProjectStops(today);
-    // Already on the line: same name, or a station less than 300 m away (current terminus renamed).
-    const onLine = (stop: OfficialStop) =>
-      rows.some((r) => r.lineId === stop.lineId && (normalizeName(r.name) === normalizeName(stop.name) || distanceKm(r, stop) < 0.3));
-    await addStops(planned.filter((stop) => !onLine(stop)));
+    await addStops(missingProjectStops(rows, planned));
   }
 
   fs.writeFileSync(path.join(DATA, "stations.csv"), formatStationsCsv(rows));
