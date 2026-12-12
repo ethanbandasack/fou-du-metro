@@ -14,10 +14,9 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import yaml from "js-yaml";
 import { formatStationsCsv, type StopRow } from "@/domain/csv";
 import { utcDay } from "@/domain/format";
-import { groupByLine, normalizeLineId } from "@/domain/lines";
+import { groupByLine } from "@/domain/lines";
 import { normalizeName } from "@/domain/names";
 import { matchRows, missingStops, unmatchedRows } from "@/server/idfm/audit";
 import { fetchOfficialStops, fetchProjectStops } from "@/server/idfm/client";
@@ -25,27 +24,12 @@ import { dedupeByZone } from "@/server/idfm/dedupe";
 import { findTemplate, importedRow, missingProjectStops } from "@/server/idfm/importRows";
 import type { OfficialStop } from "@/server/idfm/official";
 import { extendLine } from "@/server/idfm/order";
-import { loadSources } from "@/server/loadNetwork";
+import { createLineFile, formatLineFile, type LineFile } from "@/server/lineFiles";
+import { readDataFiles } from "@/server/loadNetwork";
 
 const DATA = path.join(process.cwd(), "src/data");
 const LINES = path.join(DATA, "lines");
 const today = utcDay(new Date());
-
-interface LineFile {
-  file: string;
-  data: { line: string | number; mode: string; stations: string[] };
-  changed?: boolean;
-}
-
-function readLineFiles(): LineFile[] {
-  return fs
-    .readdirSync(LINES)
-    .filter((f) => f.endsWith(".yaml"))
-    .map((f) => ({ file: path.join(LINES, f), data: yaml.load(fs.readFileSync(path.join(LINES, f), "utf8")) as LineFile["data"] }));
-}
-
-const sameLine = (file: LineFile, row: { lineId: string; mode: string }) =>
-  normalizeLineId(String(file.data.line)) === row.lineId && file.data.mode.toUpperCase() === row.mode;
 
 /** Commune and arrondissement (1-20 in Paris, département elsewhere) from geo.api.gouv.fr. */
 async function placeOf(lat: number, lon: number): Promise<{ commune: string; arrondissement: number }> {
@@ -75,16 +59,19 @@ async function main() {
   if (!add && !remove && !dedupe && !projects) throw new Error("pass --dedupe, --remove, --add and/or --projects");
 
   const official = add || remove ? await fetchOfficialStops() : [];
-  let { rows } = loadSources();
-  const lineFiles = readLineFiles();
+  const { rows: original, lineFiles } = readDataFiles(DATA);
+  let rows = original;
+  const changed = new Set<LineFile>();
+  const findLine = (row: StopRow) =>
+    lineFiles.find(({ order }) => order.lineId === row.lineId && order.mode === row.mode);
   const matches = matchRows(rows, official, today);
 
   const dropFromLineFile = (gone: StopRow) => {
-    const file = lineFiles.find((f) => sameLine(f, gone));
+    const file = findLine(gone);
     const stillServed = rows.some((r) => r.lineId === gone.lineId && normalizeName(r.name) === normalizeName(gone.name));
     if (file && !stillServed) {
-      file.data.stations = file.data.stations.filter((n) => normalizeName(n) !== normalizeName(gone.name));
-      file.changed = true;
+      file.order.stations = file.order.stations.filter((n) => normalizeName(n) !== normalizeName(gone.name));
+      changed.add(file);
     }
   };
 
@@ -117,18 +104,17 @@ async function main() {
       console.log(`+ added ${row.lineId} · ${row.name}${row.opening ? ` (opens ${row.opening})` : ""}${template ? "" : "  [curated columns to review]"}`);
     }
     for (const [lineId, newcomers] of groupByLine(added)) {
-      let file = lineFiles.find((f) => sameLine(f, newcomers[0]));
+      let file = findLine(newcomers[0]);
       if (!file) {
-        const name = `${newcomers[0].mode.toLowerCase()}-${lineId.toLowerCase().replace(/\s+/g, "-")}.yaml`;
-        file = { file: path.join(LINES, name), data: { line: lineId, mode: newcomers[0].mode, stations: [] } };
+        file = createLineFile(newcomers[0]);
         lineFiles.push(file);
       }
-      const located = file.data.stations
+      const located = file.order.stations
         .map((name) => rows.find((r) => r.lineId === lineId && normalizeName(r.name) === normalizeName(name)))
         .filter((r): r is StopRow => r !== undefined);
-      file.data.stations = extendLine(located, newcomers).map((r) => r.name);
-      file.changed = true;
-      for (const row of newcomers) row.order = file.data.stations.indexOf(row.name) + 1;
+      file.order.stations = extendLine(located, newcomers).map((r) => r.name);
+      changed.add(file);
+      for (const row of newcomers) row.order = file.order.stations.indexOf(row.name) + 1;
     }
   };
 
@@ -140,8 +126,8 @@ async function main() {
   }
 
   fs.writeFileSync(path.join(DATA, "stations.csv"), formatStationsCsv(rows));
-  for (const { file, data, changed } of lineFiles) {
-    if (changed) fs.writeFileSync(file, yaml.dump(data, { noArrayIndent: true, lineWidth: -1 }));
+  for (const file of lineFiles) {
+    if (changed.has(file)) fs.writeFileSync(path.join(LINES, file.name), formatLineFile(file));
   }
 }
 
