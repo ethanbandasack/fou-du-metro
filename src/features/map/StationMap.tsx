@@ -1,7 +1,8 @@
 import { memo, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { Maximize2, Minus, Plus } from 'lucide-react';
-import { fitViewBox, lineSegments, project, zoomViewBox, type Point, type ViewBox } from '@/domain/geo';
+import { zoomViewBox, type Point, type ViewBox } from '@/domain/geo';
 import type { Line, Stop } from '@/domain/network';
+import { mapGeometry } from '@/features/map/geometry';
 
 interface StationMapProps {
   lines: Line[];
@@ -11,11 +12,6 @@ interface StationMapProps {
   revealAll: boolean;
   showUnfound: boolean;
   onShowUnfoundChange: (show: boolean) => void;
-}
-
-interface PlacedStop extends Point {
-  stop: Stop;
-  color: string;
 }
 
 /** Labels appear once the visible width is below this many kilometres. */
@@ -34,15 +30,7 @@ export const StationMap = memo(function StationMap({
   const svgRef = useRef<SVGSVGElement>(null);
   const drag = useRef<{ origin: Point; view: ViewBox; inverse: DOMMatrix } | null>(null);
 
-  const paths = useMemo(
-    () => lines.map(line => ({ line, segments: lineSegments(line.stops) })),
-    [lines]
-  );
-  const stops = useMemo<PlacedStop[]>(
-    () => lines.flatMap(line => line.stops.map(stop => ({ stop, color: line.colors.background, ...project(stop.lat, stop.lon) }))),
-    [lines]
-  );
-  const initialView = useMemo(() => fitViewBox(stops, { margin: 1, trim: 0.02 }), [stops]);
+  const { paths, stops, labels, initialView } = useMemo(() => mapGeometry(lines), [lines]);
   const [view, setView] = useState(initialView);
   // Reframe when the lines in play change.
   const [framed, setFramed] = useState(initialView);
@@ -88,7 +76,6 @@ export const StationMap = memo(function StationMap({
   const dotRadius = view.width * 0.005;
   const showLabels = view.width < LABEL_MAX_WIDTH_KM;
   const isKnown = (stop: Stop) => found.has(stop.key) || revealAll;
-  const labelled = new Set<string>();
 
   return (
     <section className="bg-card border border-border shadow-sm">
@@ -116,20 +103,18 @@ export const StationMap = memo(function StationMap({
         role="img"
         aria-label="Carte des gares"
       >
-        {paths.map(({ line, segments }) =>
-          segments.map((segment, i) => (
-            <polyline
-              key={`${line.id}-${i}`}
-              points={segment.map(p => `${p.x},${p.y}`).join(' ')}
-              fill="none"
-              stroke={line.colors.background}
-              strokeWidth={2.5}
-              strokeOpacity={0.5}
-              strokeLinejoin="round"
-              vectorEffect="non-scaling-stroke"
-            />
-          ))
-        )}
+        {paths.map(({ id, points, color }) => (
+          <polyline
+            key={id}
+            points={points}
+            fill="none"
+            stroke={color}
+            strokeWidth={2.5}
+            strokeOpacity={0.5}
+            strokeLinejoin="round"
+            vectorEffect="non-scaling-stroke"
+          />
+        ))}
 
         {stops.map(({ stop, color, x, y }) => {
           const known = isKnown(stop);
@@ -169,9 +154,8 @@ export const StationMap = memo(function StationMap({
           ))}
 
         {showLabels &&
-          stops.map(({ stop, x, y }) => {
-            if (!isKnown(stop) || labelled.has(stop.key)) return null;
-            labelled.add(stop.key);
+          labels.map(({ stop, x, y }) => {
+            if (!isKnown(stop)) return null;
             return (
               <text
                 key={`label-${stop.key}`}
