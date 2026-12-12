@@ -18,6 +18,7 @@ import { formatStationsCsv, type StopRow } from "@/domain/csv";
 import { utcDay } from "@/domain/format";
 import { groupByLine } from "@/domain/lines";
 import { normalizeName } from "@/domain/names";
+import { placeOf } from "@/server/communes";
 import { matchRows, missingStops, unmatchedRows } from "@/server/idfm/audit";
 import { fetchOfficialStops, fetchProjectStops } from "@/server/idfm/client";
 import { dedupeByZone } from "@/server/idfm/dedupe";
@@ -30,26 +31,6 @@ import { readDataFiles } from "@/server/loadNetwork";
 const DATA = path.join(process.cwd(), "src/data");
 const LINES = path.join(DATA, "lines");
 const today = utcDay(new Date());
-
-/** Commune and arrondissement (1-20 in Paris, département elsewhere) from geo.api.gouv.fr. */
-async function placeOf(lat: number, lon: number): Promise<{ commune: string; arrondissement: number }> {
-  const get = async (query: string, attempt = 1): Promise<{ nom: string; code: string; codeDepartement?: string }> => {
-    try {
-      const response = await fetch(`https://geo.api.gouv.fr/communes?lat=${lat}&lon=${lon}&${query}`);
-      if (!response.ok) throw new Error(`geo.api.gouv.fr: HTTP ${response.status}`);
-      return ((await response.json()) as { nom: string; code: string; codeDepartement?: string }[])[0];
-    } catch (error) {
-      if (attempt >= 4) throw error;
-      await new Promise((resolve) => setTimeout(resolve, 1000 * attempt));
-      return get(query, attempt + 1);
-    }
-  };
-  const commune = await get("fields=nom,codeDepartement");
-  if (!commune) throw new Error(`no commune at ${lat},${lon}`);
-  if (commune.nom !== "Paris") return { commune: commune.nom, arrondissement: Number(commune.codeDepartement) };
-  const arrondissement = await get("type=arrondissement-municipal&fields=nom,code");
-  return { commune: "Paris", arrondissement: Number(arrondissement.code) - 75100 };
-}
 
 async function main() {
   const add = process.argv.includes("--add");
