@@ -9,14 +9,14 @@ objects.
 ```
 src/
   data/       raw data: stations.csv, lines/*.yaml, corridors.json  (see DATA.md)
-  domain/     pure TypeScript, no React / Next / fs. Fully unit tested.
+  domain/     pure TypeScript, no React / Next / Node APIs
   server/     Node-only code reading files (build time, API route, CLI)
   features/   one folder per feature: React components + hooks + pure helpers
   components/ UI shared by several features
   hooks/      generic React hooks
   app/        Next.js routes, kept thin
-  tui/        terminal version (Node only, no dependency; a Swift helper for live dictation on macOS)
-scripts/      data maintenance (add-communes.ts)
+  tui/        terminal version with a Swift helper for live dictation on macOS
+scripts/      data maintenance (communes, audit, import, transfer zones)
 ```
 
 Dependencies point inwards: `app -> features -> domain`, `server -> domain`,
@@ -31,9 +31,11 @@ lines/*.yaml ──(server)──────────┼─ buildNetwork ─
 corridors.json ─────────┘
 ```
 
-`src/app/page.tsx` calls `loadNetwork()` (server) and renders `HomePage`.
-The page is prerendered: changing a data file requires a rebuild (or the dev
-server).
+`src/app/page.tsx` calls `loadNetwork()` on the server and renders `HomePage`.
+`HomePage` is the client entry point for both quizzes. Components and hooks it
+imports inherit that boundary. The page is prerendered, so data changes require
+a rebuild or the dev server. During hydration `useToday` switches from the empty
+server date to the current UTC date for station openings.
 
 ## Domain vocabulary
 
@@ -52,39 +54,43 @@ server).
 - `domain/names.ts`: name normalization; `phoneticKey`, roughly how a French name sounds.
 - `domain/csv.ts`: strict parser and writer for `stations.csv` (throws with a line number).
 - `domain/network.ts`: `buildNetwork`, groups rows by transfer zone, adds corridors, computes connections, orders lines.
-- `domain/matching.ts`: answer index. A guess matches a full name, or a part of a dashed or
-  parenthesised name that only one station has. Prefixes never match. A hardcore index
-  (`buildAnswerIndex(answers, { hardcore: true })`) accepts the exact full name only (`exactForm`).
-  A spoken index (`spoken: true`, microphone only) also matches by `phoneticKey`, then
-  `findMentionedAnswers` takes the one name within an edit or two of what was heard (7+ letters, same
-  first sound); in hardcore it forgives spelling (`simplifyName`) but keeps full names only.
+- `domain/selection.ts` filters lines and stations by mode, line and opening date.
+  `classicSelection` gives the browser and terminal the same lines, answer keys and feedback names.
+- `domain/matching.ts` provides `createMatcher` for one set of answers and difficulty.
+  Typing matches a full name or a unique part of a dashed or parenthesised name. Pasting
+  into the terminal scans several names using the same rules. Hardcore requires full names
+  with accents. The first transcript builds a separate index for phonetic matches and
+  close spellings. Dictation in hardcore still requires every word. Both classic clients
+  use `recordAnswers` to count new keys once in discovery order.
 - `domain/format.ts`: durations.
 - `domain/geo.ts`: projection to kilometres, map framing and zoom, line paths cut at branch jumps.
-- `features/classic`: classic quiz. `quizReducer` is the state machine
-  (idle / running / paused / finished + clock); `selection`, `scores` and `settings` are pure helpers.
-- `features/intersection`: category quiz. `categories.ts` holds categories, targets and suggestions.
+- In `features/classic`, `quizReducer` owns the round, input, found keys and clock.
+  `useClassicQuiz` connects it to the selection, timer and dictation. `useQuizScores` saves
+  a nonempty result for a logged-in player when the round enters the finished state.
+  `PlayBar` handles focus and measurement. The table and map reuse unchanged progress.
+- In `features/intersection`, `categories.ts` builds choices and filters targets.
+  `stationIndex.ts` indexes names and aliases for cards and suggestions.
+  `intersectionReducer` handles question changes, guesses, dictation and reveal.
+  `IntersectionSettings` edits the choices and `StationGrid` shows cards in network order.
 - `features/map`: `StationMap`, a dependency-free SVG map (pan, zoom, labels when zoomed in).
-- `features/voice`: `voiceSession.ts` wraps the Web Speech API (restart after silences, errors);
-  `useVoice` + `VoiceControls` plug it into a quiz. `findMentionedAnswers` (matching) extracts every
-  station named in a transcript.
+- `features/voice/voiceSession.ts` wraps the Web Speech API and restarts after silence.
+  `useVoice` keeps the session in sync with the active quiz and passes transcripts to the
+  latest handler. Both quizzes use the same controls and Alt+V shortcut.
 - `features/auth`: optional login by code (`/api/auth`, users in the untracked `src/data/users.json`).
-- `domain/selection.ts`: lines in play for a mode/line selection and a day (future stations hidden unless
-  included), their answers (one per key), open lines and stations. `hooks/useToday.ts` gives the day.
-- `tui/`: `progress.ts` (found flag of each station per group: global, line, arrondissement, commune,
-  first letter; in line order, branches one after the other, or alphabetically by letter), `state.ts`
-  (input, guesses, grouping, scroll; `paste` is text read in one go, matched as typed; `hear` is the
-  microphone transcript, matched by sound), `render.ts` (pure frame of strings; `stationBar` draws each
-  station at its relative position), `options.ts` (CLI flags), `voice.ts` (compiles `listen.swift` into
-  `node_modules/.cache` on first `--voice`, streams its transcripts as `hear` actions) and `main.ts`
-  (raw-mode keyboard and screen IO only).
+- In `tui/`, `options.ts` parses CLI flags and `main.ts` handles the keyboard and screen.
+  `state.ts` handles input, discoveries, grouping and scroll. `progress.ts` keeps the same
+  rows until the grouping or found keys change. `render.ts` draws stations in line order
+  or alphabetically when grouped by first letter. On first use of `--voice`, `voice.ts`
+  compiles `listen.swift` into `node_modules/.cache` and streams transcripts as `hear` actions.
 - `hooks/useLocalStorageState.ts`: localStorage through `useSyncExternalStore`, shared by every
   component using a key (scores, player, settings); `hooks/useHardcore.ts` is one such shared flag.
 
 ## Testing
 
-`npm test` runs Vitest on `src/**/*.test.ts`. Pure modules are tested directly;
-`server/loadNetwork.test.ts` characterizes the real dataset (counts, a few
-connections). React components hold no logic worth testing on their own.
+`npm test` runs Vitest on `src/**/*.test.ts`. Test pure helpers and reducers directly.
+`server/loadNetwork.test.ts` checks the real dataset, including counts and connections.
+Focused render tests check component markup with `renderToStaticMarkup`. Follow the
+[quiz parity checks](PARITY.md) for hydration, interaction, speech and terminal behavior.
 
 ## Conventions
 
