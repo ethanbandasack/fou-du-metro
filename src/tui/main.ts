@@ -6,7 +6,7 @@
  */
 import readline from "node:readline";
 import { formatDuration, utcDay } from "@/domain/format";
-import { MODE_LABELS, type Mode } from "@/domain/lines";
+import { MODE_LABELS } from "@/domain/lines";
 import { createMatcher } from "@/domain/matching";
 import type { Line } from "@/domain/network";
 import { classicSelection } from "@/domain/selection";
@@ -23,7 +23,7 @@ const LEAVE_ALT_SCREEN = "\x1b[?25h\x1b[?1049l";
 function titleOf(options: TuiOptions, lines: Line[]): string {
   if (options.lines.length > 0) return lines.map((line) => line.label).join(", ");
   if (options.modes.length === 0) return "Tout le réseau";
-  return options.modes.map((mode) => MODE_LABELS[mode as Mode]).join(", ");
+  return options.modes.map((mode) => MODE_LABELS[mode]).join(", ");
 }
 
 function main() {

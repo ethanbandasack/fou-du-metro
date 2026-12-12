@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import yaml from "js-yaml";
 import { parseStationsCsv, type StopRow } from "@/domain/csv";
-import { MODES, normalizeLineId, type Mode } from "@/domain/lines";
+import { isMode, normalizeLineId } from "@/domain/lines";
 import { buildNetwork, type Corridor, type LineOrder, type Network } from "@/domain/network";
 
 const DEFAULT_DATA_DIR = path.join(process.cwd(), "src/data");
@@ -33,8 +33,8 @@ function loadLineOrders(linesDir: string): LineOrder[] {
 
 function parseLineOrder(file: string, text: string): LineOrder {
   const data = yaml.load(text) as { line?: unknown; mode?: unknown; stations?: unknown } | null;
-  const mode = String(data?.mode ?? "").toUpperCase() as Mode;
-  if (data?.line === undefined || !MODES.includes(mode) || !Array.isArray(data.stations)) {
+  const mode = String(data?.mode ?? "").toUpperCase();
+  if (data?.line === undefined || !isMode(mode) || !Array.isArray(data.stations)) {
     throw new Error(`${file}: expected "line", a known "mode" and a "stations" list`);
   }
   return { lineId: normalizeLineId(String(data.line)), mode, stations: data.stations.map(String) };
