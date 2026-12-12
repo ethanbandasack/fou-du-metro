@@ -1,5 +1,3 @@
-'use client';
-
 import { useEffect, useRef, type Dispatch } from 'react';
 import { Flag, Pause, Play } from 'lucide-react';
 import { ToolbarButton } from '@/components/ToolbarButton';

@@ -1,5 +1,3 @@
-'use client';
-
 import { memo, useState } from 'react';
 import { Eye, EyeOff, ChevronDown, ChevronRight } from 'lucide-react';
 import { LineBadge } from '@/components/LineBadge';

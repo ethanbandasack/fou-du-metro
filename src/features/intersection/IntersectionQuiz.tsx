@@ -1,5 +1,3 @@
-'use client';
-
 import { useEffect, useMemo, useReducer, useRef, useState, type SubmitEvent } from 'react';
 import { createMatcher } from '@/domain/matching';
 import type { Station } from '@/domain/network';

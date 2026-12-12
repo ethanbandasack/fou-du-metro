@@ -1,5 +1,3 @@
-'use client';
-
 import { useCallback } from 'react';
 import { useLocalStorageState } from '@/hooks/useLocalStorageState';
 import { parseStoredPlayer, PLAYER_STORAGE_KEY, type Player } from '@/features/auth/session';

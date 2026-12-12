@@ -1,5 +1,3 @@
-'use client';
-
 import { useCallback, useMemo, useSyncExternalStore, type SetStateAction } from 'react';
 
 const listeners = new Set<() => void>();

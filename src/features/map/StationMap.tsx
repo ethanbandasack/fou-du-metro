@@ -1,5 +1,3 @@
-'use client';
-
 import { memo, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { Maximize2, Minus, Plus } from 'lucide-react';
 import { fitViewBox, lineSegments, project, zoomViewBox, type Point, type ViewBox } from '@/domain/geo';

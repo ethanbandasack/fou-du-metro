@@ -1,5 +1,3 @@
-'use client';
-
 import { useEffect, useEffectEvent } from 'react';
 import { Mic, MicOff } from 'lucide-react';
 import type { Voice } from '@/features/voice/useVoice';
