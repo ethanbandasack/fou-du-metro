@@ -1,22 +1,14 @@
 import { memo, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { Maximize2, Minus, Plus } from 'lucide-react';
 import { zoomViewBox, type Point, type ViewBox } from '@/domain/geo';
-import type { Line, Stop } from '@/domain/network';
+import type { Line } from '@/domain/network';
 import { mapGeometry } from '@/features/map/geometry';
+import { MapLayers, type MapDisplay } from '@/features/map/MapLayers';
 
-interface StationMapProps {
+interface StationMapProps extends MapDisplay {
   lines: Line[];
-  found: ReadonlySet<string>;
-  /** Keys to emphasise (latest finds). */
-  highlighted: string[];
-  revealAll: boolean;
-  showUnfound: boolean;
   onShowUnfoundChange: (show: boolean) => void;
 }
-
-/** Labels appear once the visible width is below this many kilometres. */
-const LABEL_MAX_WIDTH_KM = 14;
-const UNFOUND_COLOR = '#9CA3AF';
 
 function toSvgPoint(svg: SVGSVGElement, clientX: number, clientY: number, matrix?: DOMMatrix): Point {
   const inverse = matrix ?? svg.getScreenCTM()?.inverse();
@@ -24,13 +16,12 @@ function toSvgPoint(svg: SVGSVGElement, clientX: number, clientY: number, matrix
   return { x: point.x, y: point.y };
 }
 
-export const StationMap = memo(function StationMap({
-  lines, found, highlighted, revealAll, showUnfound, onShowUnfoundChange,
-}: StationMapProps) {
+export const StationMap = memo(function StationMap({ lines, onShowUnfoundChange, ...display }: StationMapProps) {
   const svgRef = useRef<SVGSVGElement>(null);
   const drag = useRef<{ origin: Point; view: ViewBox; inverse: DOMMatrix } | null>(null);
 
-  const { paths, stops, labels, initialView } = useMemo(() => mapGeometry(lines), [lines]);
+  const geometry = useMemo(() => mapGeometry(lines), [lines]);
+  const { initialView } = geometry;
   const [view, setView] = useState(initialView);
   // Reframe when the lines in play change.
   const [framed, setFramed] = useState(initialView);
@@ -73,17 +64,13 @@ export const StationMap = memo(function StationMap({
 
   const endDrag = () => { drag.current = null; };
 
-  const dotRadius = view.width * 0.005;
-  const showLabels = view.width < LABEL_MAX_WIDTH_KM;
-  const isKnown = (stop: Stop) => found.has(stop.key) || revealAll;
-
   return (
     <section className="bg-card border border-border shadow-sm">
       <header className="flex flex-wrap items-center justify-between gap-3 px-4 py-2 border-b border-border">
         <h3 className="text-sm font-bold">Carte</h3>
         <div className="flex items-center gap-2 text-[11px] font-bold">
           <label className="flex items-center gap-1.5 cursor-pointer select-none">
-            <input type="checkbox" checked={showUnfound} onChange={(e) => onShowUnfoundChange(e.target.checked)} />
+            <input type="checkbox" checked={display.showUnfound} onChange={(e) => onShowUnfoundChange(e.target.checked)} />
             Gares à trouver
           </label>
           <button onClick={() => zoomBy(1 / 1.5)} className="p-1.5 border border-border hover:bg-muted" title="Zoomer"><Plus size={14} /></button>
@@ -103,74 +90,7 @@ export const StationMap = memo(function StationMap({
         role="img"
         aria-label="Carte des gares"
       >
-        {paths.map(({ id, points, color }) => (
-          <polyline
-            key={id}
-            points={points}
-            fill="none"
-            stroke={color}
-            strokeWidth={2.5}
-            strokeOpacity={0.5}
-            strokeLinejoin="round"
-            vectorEffect="non-scaling-stroke"
-          />
-        ))}
-
-        {stops.map(({ stop, color, x, y }) => {
-          const known = isKnown(stop);
-          if (!known && !showUnfound) return null;
-          const isFound = found.has(stop.key);
-          return (
-            <circle
-              key={`${stop.id}-${stop.order}`}
-              cx={x}
-              cy={y}
-              r={known ? dotRadius * 1.3 : dotRadius * 0.8}
-              fill={known ? color : UNFOUND_COLOR}
-              fillOpacity={isFound || !known ? 1 : 0.45}
-              stroke="var(--card)"
-              strokeWidth={1}
-              vectorEffect="non-scaling-stroke"
-            >
-              <title>{known ? stop.name : '?'}</title>
-            </circle>
-          );
-        })}
-
-        {stops
-          .filter(({ stop }) => highlighted.includes(stop.key))
-          .map(({ stop, x, y }) => (
-            <circle
-              key={`highlight-${stop.id}`}
-              cx={x}
-              cy={y}
-              r={dotRadius * 3}
-              fill="none"
-              stroke="#16A34A"
-              strokeWidth={3}
-              vectorEffect="non-scaling-stroke"
-              className="animate-pulse"
-            />
-          ))}
-
-        {showLabels &&
-          labels.map(({ stop, x, y }) => {
-            if (!isKnown(stop)) return null;
-            return (
-              <text
-                key={`label-${stop.key}`}
-                x={x + dotRadius * 1.6}
-                y={y + dotRadius}
-                fontSize={view.width * 0.013}
-                className="font-parisine fill-foreground"
-                stroke="var(--muted)"
-                strokeWidth={view.width * 0.003}
-                style={{ paintOrder: 'stroke' }}
-              >
-                {stop.name}
-              </text>
-            );
-          })}
+        <MapLayers geometry={geometry} width={view.width} {...display} />
       </svg>
     </section>
   );
