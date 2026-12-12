@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Station } from "@/domain/network";
-import { buildCategories, categoryFilter, findTargets, suggestStations } from "@/features/intersection/categories";
+import {
+  buildCategories, categoryFilter, findTargets, questionTargets, randomPick, suggestStations, type CategoryPick,
+} from "@/features/intersection/categories";
 
 const station = (name: string, overrides: Partial<Station> = {}): Station => ({
   name,
@@ -66,6 +68,27 @@ describe("categoryFilter", () => {
 describe("findTargets", () => {
   it("keeps the stations matching every filter", () => {
     expect(findTargets(stations, [byId("line-1").matches, byId("intra").matches])).toEqual(["Nation", "Bastille"]);
+  });
+});
+
+describe("questionTargets", () => {
+  const lines: CategoryPick = { group: "groups", categoryId: "group-custom", custom: "4, 3bis" };
+  const district: CategoryPick = { group: "arr_single", categoryId: "arr-4", custom: "" };
+
+  it("applies every active pick, including custom filters, in network order", () => {
+    expect(questionTargets(stations, categories, [lines])).toEqual(["Cité", "Gambetta"]);
+    expect(questionTargets(stations, categories, [lines, district])).toEqual(["Cité"]);
+  });
+
+  it("leaves a question empty if its category is no longer available", () => {
+    expect(questionTargets(stations, categories, [lines, { ...district, categoryId: "absent" }])).toEqual([]);
+  });
+
+  it("picks a ready-to-play category when shuffling a group with custom options", () => {
+    const groups = [byId("group-custom"), byId("group-automatiques")];
+    expect(randomPick({ ...categories, groups }, "groups", () => 0)).toEqual({
+      group: "groups", categoryId: "group-automatiques", custom: "",
+    });
   });
 });
 

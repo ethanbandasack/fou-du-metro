@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useReducer, useRef, useState, type SubmitEvent } from 'react';
 import { Shuffle } from 'lucide-react';
 import { LineBadge } from '@/components/LineBadge';
 import { isMetroLine } from '@/domain/lines';
@@ -9,26 +9,22 @@ import type { Station } from '@/domain/network';
 import {
   buildCategories,
   CATEGORY_GROUPS,
-  categoryFilter,
-  findTargets,
+  GROUP_IDS,
+  questionTargets,
+  randomPick,
+  selectedCategory,
   suggestStations,
   type Category,
+  type Categories,
   type CategoryGroup,
+  type CategoryPick,
 } from '@/features/intersection/categories';
 import { useHardcore } from '@/hooks/useHardcore';
 import { useVoice } from '@/features/voice/useVoice';
 import { VoiceButton, VoiceStatus } from '@/features/voice/VoiceControls';
+import { initialIntersectionState, intersectionReducer } from '@/features/intersection/intersectionReducer';
 
-interface Pick {
-  group: CategoryGroup;
-  categoryId: string;
-  custom: string;
-}
-
-const GROUP_IDS = Object.keys(CATEGORY_GROUPS) as CategoryGroup[];
 const DISPLAYED_LINE = /^(\d+(BIS)?|[A-E]|T\d+[AB]?|C1)$/i;
-
-const randomItem = <T,>(items: T[]): T | undefined => items[Math.floor(Math.random() * items.length)];
 
 const sideButton =
   'w-full bg-card text-foreground py-2 text-[10px] font-black tracking-[0.2em] border border-border hover:bg-accent hover:text-accent-foreground transition-all';
@@ -40,42 +36,20 @@ export function IntersectionQuiz({ allStations }: { allStations: Station[] }) {
   const answers = useMemo(() => stations.map(s => ({ key: s.name, names: s.aliases })), [stations]);
   const matcher = useMemo(() => createMatcher(answers, hardcore), [answers, hardcore]);
 
-  const randomPick = (group: CategoryGroup): Pick => {
-    const playable = categories[group].filter(c => !c.custom);
-    return { group, categoryId: (randomItem(playable) ?? categories[group][0]).id, custom: '' };
-  };
-
-  const [twoCategories, setTwoCategories] = useState(true);
-  // Random start: this component only renders after a click, never on the server.
-  const [picks, setPicks] = useState<[Pick, Pick]>(() => [randomPick('line'), randomPick('geo')]);
+  // This quiz mounts after the player selects it, so random picks only run on the client.
+  const [game, dispatch] = useReducer(intersectionReducer, categories, choices =>
+    initialIntersectionState([randomPick(choices, 'line'), randomPick(choices, 'geo')])
+  );
+  const { picks, twoCategories, input, found, revealed, errorShake } = game;
   const [suggestionsEnabled, setSuggestionsEnabled] = useState(true);
-  const [found, setFound] = useState<string[]>([]);
-  const [input, setInput] = useState('');
-  const [revealed, setRevealed] = useState(false);
-  const [errorShake, setErrorShake] = useState(false);
-  const [round, setRound] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const findCategory = (pick: Pick) => categories[pick.group].find(c => c.id === pick.categoryId);
-  const activePicks = twoCategories ? picks : [picks[0]];
-
-  const targets = useMemo(() => {
-    const filters = activePicks.map(pick => {
-      const category = findCategory(pick);
-      return category ? categoryFilter(category, pick.custom) : () => false;
-    });
-    return findTargets(stations, filters);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stations, categories, twoCategories, picks]);
-
-  // New question or explicit restart: clear progress
-  const [question, setQuestion] = useState({ targets, round });
-  if (question.targets !== targets || question.round !== round) {
-    setQuestion({ targets, round });
-    setFound([]);
-    setRevealed(false);
-    setInput('');
-  }
+  const targets = useMemo(
+    () => questionTargets(stations, categories, twoCategories ? picks : [picks[0]]),
+    [stations, categories, twoCategories, picks]
+  );
+  const isEmpty = targets.length === 0;
+  const [catA, catB] = picks.map(pick => selectedCategory(categories, pick));
 
   const suggestions = useMemo(
     // Suggestions would hand out the exact names: none in hardcore.
@@ -83,43 +57,26 @@ export function IntersectionQuiz({ allStations }: { allStations: Station[] }) {
     [stations, input, suggestionsEnabled, hardcore]
   );
 
-  const updatePick = (index: 0 | 1, pick: Pick) =>
-    setPicks(prev => (index === 0 ? [pick, prev[1]] : [prev[0], pick]));
-
-  const shuffleAll = () =>
-    setPicks([randomPick(randomItem(GROUP_IDS)!), randomPick(randomItem(GROUP_IDS)!)]);
-
-  const shake = () => {
-    setErrorShake(true);
-    setTimeout(() => setErrorShake(false), 500);
-  };
+  useEffect(() => {
+    if (!errorShake) return;
+    const id = setTimeout(() => dispatch({ type: 'clearError' }), 500);
+    return () => clearTimeout(id);
+  }, [errorShake]);
 
   const guess = (text: string) => {
-    const newTarget = matcher.typed(text).find(name => targets.includes(name) && !found.includes(name));
-    if (newTarget) {
-      setFound(prev => [...prev, newTarget]);
-      setInput('');
-    } else {
-      shake();
-    }
+    dispatch({ type: 'guess', names: matcher.typed(text), targets });
     inputRef.current?.focus();
   };
 
-  // Voice: every target named in what the player says is found.
   const voice = useVoice((transcript, isFinal) => {
-    const named = matcher.spoken(transcript).filter(name => targets.includes(name));
-    const fresh = named.filter(name => !found.includes(name));
-    if (fresh.length > 0) setFound(prev => [...new Set([...prev, ...fresh])]);
-    else if (isFinal && named.length === 0) shake();
+    dispatch({ type: 'hear', names: matcher.spoken(transcript), targets, isFinal });
   });
 
-  const submit = (event: FormEvent) => {
+  const submit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (input.trim()) guess(input);
   };
 
-  const [catA, catB] = picks.map(findCategory);
-  const isEmpty = targets.length === 0;
   const stopVoice = voice.stop;
   useEffect(() => {
     if (revealed || isEmpty) stopVoice();
@@ -137,7 +94,7 @@ export function IntersectionQuiz({ allStations }: { allStations: Station[] }) {
           {[true, false].map(two => (
             <button
               key={String(two)}
-              onClick={() => setTwoCategories(two)}
+              onClick={() => dispatch({ type: 'count', two })}
               className={`flex-1 py-2 text-[11px] font-bold transition-all ${twoCategories === two ? 'bg-accent text-accent-foreground' : 'bg-card hover:bg-muted'}`}
             >
               {two ? '2 catégories' : '1 catégorie'}
@@ -147,29 +104,20 @@ export function IntersectionQuiz({ allStations }: { allStations: Station[] }) {
 
         <div className="space-y-8 flex-1">
           <div className="space-y-4">
-            <CategoryPicker
-              label="Catégorie 1"
-              pick={picks[0]}
-              categories={categories}
-              onChange={pick => updatePick(0, pick)}
-              onRandom={() => updatePick(0, randomPick(picks[0].group))}
-              onGroupChange={group => updatePick(0, randomPick(group))}
-            />
-            {twoCategories && (
+            {([0, 1] as const).slice(0, twoCategories ? 2 : 1).map(index => (
               <CategoryPicker
-                label="Catégorie 2"
-                pick={picks[1]}
+                key={index}
+                label={`Catégorie ${index + 1}`}
+                pick={picks[index]}
                 categories={categories}
-                onChange={pick => updatePick(1, pick)}
-                onRandom={() => updatePick(1, randomPick(picks[1].group))}
-                onGroupChange={group => updatePick(1, randomPick(group))}
+                onChange={pick => dispatch({ type: 'pick', index, pick })}
               />
-            )}
+            ))}
           </div>
 
           <div className="space-y-3 pt-4">
-            <button onClick={shuffleAll} className={sideButton}>Tout mélanger</button>
-            <button onClick={() => setRound(r => r + 1)} className={sideButton}>Recommencer</button>
+            <button onClick={() => dispatch({ type: 'shuffle', picks: [randomPick(categories), randomPick(categories)] })} className={sideButton}>Tout mélanger</button>
+            <button onClick={() => dispatch({ type: 'restart' })} className={sideButton}>Recommencer</button>
           </div>
 
           <div className="pt-6 border-t border-border space-y-3">
@@ -191,7 +139,7 @@ export function IntersectionQuiz({ allStations }: { allStations: Station[] }) {
             )}
           </div>
           <div className="text-right">
-            <div className="text-4xl font-bold tracking-tight">{found.length} / {targets.length}</div>
+            <div className="text-4xl font-bold tracking-tight">{found.size} / {targets.length}</div>
             <div className="text-[10px] text-foreground/40 font-bold tracking-widest">Progression</div>
           </div>
         </header>
@@ -203,8 +151,8 @@ export function IntersectionQuiz({ allStations }: { allStations: Station[] }) {
                 ref={inputRef}
                 type="text"
                 value={input}
-                onChange={(e) => setInput(e.target.value)}
-                onKeyDown={(e) => e.key === 'Escape' && setInput('')}
+                onChange={(e) => dispatch({ type: 'input', value: e.target.value })}
+                onKeyDown={(e) => e.key === 'Escape' && dispatch({ type: 'input', value: '' })}
                 placeholder="Saisir une station..."
                 disabled={revealed || isEmpty}
                 autoComplete="off"
@@ -243,15 +191,15 @@ export function IntersectionQuiz({ allStations }: { allStations: Station[] }) {
             <VoiceStatus listening={voice.listening} transcript={voice.transcript} error={voice.error} />
             <div className="flex justify-between items-center text-[10px] font-medium text-foreground/40">
               <span>Entrée pour valider · Alt+V pour dicter</span>
-              <button onClick={() => setRevealed(true)} className="hover:text-foreground">Afficher les réponses</button>
+              <button onClick={() => dispatch({ type: 'reveal' })} className="hover:text-foreground">Afficher les réponses</button>
             </div>
           </section>
 
           <section className="space-y-6">
             <h3 className="text-[11px] font-bold tracking-widest text-foreground/40">Stations à trouver</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-px bg-border border border-border">
-              {(revealed ? targets : targets.filter(name => found.includes(name))).map(name => {
-                const isFound = found.includes(name);
+              {(revealed ? targets : targets.filter(name => found.has(name))).map(name => {
+                const isFound = found.has(name);
                 const station = stations.find(s => s.name === name);
                 return (
                   <div key={name} className={`bg-card p-5 flex flex-col justify-between h-32 font-parisine ${isFound ? '' : 'opacity-70 contrast-[0.8] italic'}`}>
@@ -269,7 +217,7 @@ export function IntersectionQuiz({ allStations }: { allStations: Station[] }) {
                   </div>
                 );
               })}
-              {!revealed && Array.from({ length: targets.length - found.length }, (_, i) => (
+              {!revealed && Array.from({ length: targets.length - found.size }, (_, i) => (
                 <div key={`remaining-${i}`} className="bg-card p-5 h-32 flex items-center justify-center text-foreground/20 select-none" aria-hidden>
                   ●●●●●
                 </div>
@@ -284,7 +232,7 @@ export function IntersectionQuiz({ allStations }: { allStations: Station[] }) {
             )}
           </section>
 
-          {!isEmpty && found.length === targets.length && (
+          {!isEmpty && found.size === targets.length && (
             <div className="bg-card text-foreground py-12 px-6 text-center border border-border">
               <h4 className="text-3xl font-bold tracking-tight mb-2 font-parisine">Quiz terminé</h4>
               <p className="text-[10px] font-black tracking-[0.3em] opacity-40">Toutes les stations ont été identifiées</p>
@@ -298,28 +246,26 @@ export function IntersectionQuiz({ allStations }: { allStations: Station[] }) {
 
 interface CategoryPickerProps {
   label: string;
-  pick: Pick;
-  categories: Record<CategoryGroup, Category[]>;
-  onChange: (pick: Pick) => void;
-  onRandom: () => void;
-  onGroupChange: (group: CategoryGroup) => void;
+  pick: CategoryPick;
+  categories: Categories;
+  onChange: (pick: CategoryPick) => void;
 }
 
 const selectClass = 'bg-card border border-border p-2 text-xs font-medium focus:outline-none appearance-none text-foreground truncate';
 
-function CategoryPicker({ label, pick, categories, onChange, onRandom, onGroupChange }: CategoryPickerProps) {
-  const category = categories[pick.group].find(c => c.id === pick.categoryId);
+function CategoryPicker({ label, pick, categories, onChange }: CategoryPickerProps) {
+  const category = selectedCategory(categories, pick);
   return (
     <div className="space-y-2">
       <label className="text-[10px] font-bold text-foreground/40 tracking-wider">{label}</label>
-      <select value={pick.group} onChange={(e) => onGroupChange(e.target.value as CategoryGroup)} className={`w-full ${selectClass}`}>
+      <select value={pick.group} onChange={(e) => onChange(randomPick(categories, e.target.value as CategoryGroup))} className={`w-full ${selectClass}`}>
         {GROUP_IDS.map(id => <option key={id} value={id}>{CATEGORY_GROUPS[id]}</option>)}
       </select>
       <div className="flex gap-2 min-w-0">
         <select value={pick.categoryId} onChange={(e) => onChange({ ...pick, categoryId: e.target.value })} className={`flex-1 ${selectClass}`}>
           {categories[pick.group].map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
-        <button onClick={onRandom} title="Catégorie au hasard" className="border border-border aspect-square w-9 flex items-center justify-center bg-card hover:bg-accent hover:text-accent-foreground transition-all">
+        <button onClick={() => onChange(randomPick(categories, pick.group))} title="Catégorie au hasard" className="border border-border aspect-square w-9 flex items-center justify-center bg-card hover:bg-accent hover:text-accent-foreground transition-all">
           <Shuffle size={14} />
         </button>
       </div>
