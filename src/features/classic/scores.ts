@@ -1,3 +1,7 @@
+import type { Player } from "@/features/auth/session";
+import type { QuizState } from "@/features/classic/quizReducer";
+import type { QuizSettings } from "@/features/classic/settings";
+
 /** Stored shape (localStorage "metro-quiz-scores"); field names kept for saved data. */
 export interface QuizScore {
   id: string;
@@ -40,6 +44,28 @@ export function createScore(input: {
     username: input.username,
     hardcore: input.hardcore,
   };
+}
+
+/** Both completing a selection and stopping early can produce a score. */
+export function finishedScore(
+  quiz: QuizState,
+  settings: QuizSettings,
+  player: Player | null,
+  hardcore: boolean,
+  date: Date,
+): QuizScore | null {
+  if (quiz.status !== "finished" || !player || quiz.found.size === 0) return null;
+  return createScore({
+    id: String(date.getTime()),
+    found: quiz.found.size,
+    total: quiz.total,
+    elapsedSeconds: quiz.elapsedSeconds,
+    modes: settings.selectedModes,
+    lines: settings.selectedLines,
+    username: player.username,
+    hardcore,
+    date,
+  });
 }
 
 export function addScore(scores: QuizScore[], score: QuizScore): QuizScore[] {

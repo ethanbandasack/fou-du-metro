@@ -43,8 +43,7 @@ export function useLocalStorageState<T>(
   parse: (raw: string | null) => T
 ): [T, (update: SetStateAction<T>) => void, boolean] {
   const raw = useSyncExternalStore(subscribe, () => read(key), () => undefined);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const value = useMemo(() => (raw === undefined ? fallback : parse(raw)), [raw]);
+  const value = useMemo(() => (raw === undefined ? fallback : parse(raw)), [raw, fallback, parse]);
 
   const setValue = useCallback(
     (update: SetStateAction<T>) => {

@@ -13,7 +13,7 @@ import { QuizTable } from '@/features/classic/QuizTable';
 import { initialQuizState, quizReducer } from '@/features/classic/quizReducer';
 import { PlayBar } from '@/features/classic/PlayBar';
 import { ScoresPanel } from '@/features/classic/ScoresPanel';
-import { addScore, createScore, parseStoredScores, SCORES_STORAGE_KEY, type QuizScore } from '@/features/classic/scores';
+import { useQuizScores } from '@/features/classic/useQuizScores';
 import { answersOf, openLineIds, selectLines } from '@/domain/selection';
 import { DEFAULT_SETTINGS, parseStoredSettings, SETTINGS_STORAGE_KEY, type QuizSettings } from '@/features/classic/settings';
 import { StationMap } from '@/features/map/StationMap';
@@ -24,7 +24,6 @@ import { useToday } from '@/hooks/useToday';
 
 export function QuizGame({ lines }: { lines: Line[] }) {
   const { player, loading: authLoading, login, logout } = useAuth();
-  const [scores, setScores] = useLocalStorageState<QuizScore[]>(SCORES_STORAGE_KEY, [], parseStoredScores);
   const [settings, setSettings] = useLocalStorageState<QuizSettings>(SETTINGS_STORAGE_KEY, DEFAULT_SETTINGS, parseStoredSettings);
   const [showSettings, setShowSettings] = useState(false);
   const [showScores, setShowScores] = useState(false);
@@ -34,11 +33,10 @@ export function QuizGame({ lines }: { lines: Line[] }) {
   const headerRef = useRef<HTMLDivElement>(null);
 
   const today = useToday();
+  const { selectedLines, selectedModes, includeFuture } = settings;
   const playLines = useMemo(
-    () => selectLines(lines, { ...settings, today }),
-    // Only the line selection matters, not display options.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [lines, settings.selectedModes, settings.selectedLines, settings.includeFuture, today]
+    () => selectLines(lines, { selectedLines, selectedModes, includeFuture, today }),
+    [lines, selectedLines, selectedModes, includeFuture, today]
   );
   const openLines = useMemo(() => openLineIds(lines, today), [lines, today]);
   const answers = useMemo(() => answersOf(playLines), [playLines]);
@@ -68,25 +66,7 @@ export function QuizGame({ lines }: { lines: Line[] }) {
     if (quiz.status === 'running') inputRef.current?.focus();
   }, [quiz.status]);
 
-  // Save the score of a logged-in player when a game ends
-  const previousStatus = useRef(quiz.status);
-  useEffect(() => {
-    const wasPlaying = previousStatus.current === 'running' || previousStatus.current === 'paused';
-    previousStatus.current = quiz.status;
-    if (!wasPlaying || quiz.status !== 'finished' || !player || quiz.found.size === 0) return;
-    const score = createScore({
-      id: Date.now().toString(),
-      found: quiz.found.size,
-      total: quiz.total,
-      elapsedSeconds: quiz.elapsedSeconds,
-      modes: settings.selectedModes,
-      lines: settings.selectedLines,
-      username: player.username,
-      hardcore,
-      date: new Date(),
-    });
-    setScores(prev => addScore(prev, score));
-  }, [quiz, player, hardcore, settings.selectedModes, settings.selectedLines, setScores]);
+  const { scores, deleteScore, clearScores } = useQuizScores(quiz, settings, player, hardcore);
 
   // Line headers stick below this header: expose its height to CSS
   useEffect(() => {
@@ -177,8 +157,8 @@ export function QuizGame({ lines }: { lines: Line[] }) {
           <ScoresPanel
             scores={scores}
             canEdit={player !== null}
-            onDelete={(id) => setScores(prev => prev.filter(score => score.id !== id))}
-            onClear={() => setScores([])}
+            onDelete={deleteScore}
+            onClear={clearScores}
             onClose={() => setShowScores(false)}
           />
         )}
