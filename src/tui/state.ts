@@ -1,10 +1,10 @@
-import type { AnswerMatcher } from "@/domain/matching";
+import { recordAnswers, type AnswerMatcher } from "@/domain/matching";
 import { GROUPINGS, type Grouping } from "@/tui/progress";
 
 export interface TuiState {
   input: string;
   /** Found answer keys, in discovery order. */
-  found: string[];
+  found: ReadonlySet<string>;
   /** Keys found by the latest guess. */
   lastFound: string[];
   grouping: Grouping;
@@ -30,15 +30,11 @@ export type TuiAction =
   | { type: "scroll"; delta: number; max: number };
 
 export function initialTuiState(grouping: Grouping): TuiState {
-  return { input: "", found: [], lastFound: [], grouping, scroll: 0, feedback: "", heard: "" };
+  return { input: "", found: new Set(), lastFound: [], grouping, scroll: 0, feedback: "", heard: "" };
 }
 
 /** Enough words for the longest name and what came just before it. */
 const RECENT_WORDS = 24;
-
-function record(state: TuiState, fresh: string[]): TuiState {
-  return { ...state, found: [...state.found, ...fresh], lastFound: fresh, feedback: "" };
-}
 
 export function tuiReducer(state: TuiState, action: TuiAction, matcher: AnswerMatcher): TuiState {
   switch (action.type) {
@@ -46,8 +42,8 @@ export function tuiReducer(state: TuiState, action: TuiAction, matcher: AnswerMa
     case "paste": {
       const input = state.input + action.text;
       const named = action.type === "paste" ? matcher.pasted(input) : matcher.typed(input);
-      const fresh = named.filter((key) => !state.found.includes(key));
-      if (fresh.length > 0) return record({ ...state, input: "" }, fresh);
+      const progress = recordAnswers(state.found, named);
+      if (progress) return { ...state, ...progress, input: "", feedback: "" };
       if (action.type === "paste" && named.length > 0) {
         return { ...state, input: "", feedback: `« ${input.trim()} » : déjà trouvée` };
       }
@@ -56,9 +52,9 @@ export function tuiReducer(state: TuiState, action: TuiAction, matcher: AnswerMa
     case "hear": {
       // Earlier words were read with earlier transcripts.
       const recent = action.transcript.split(/\s+/).slice(-RECENT_WORDS).join(" ");
-      const fresh = matcher.spoken(recent).filter((key) => !state.found.includes(key));
+      const progress = recordAnswers(state.found, matcher.spoken(recent));
       const heard = { ...state, heard: action.transcript };
-      return fresh.length === 0 ? heard : record(heard, fresh);
+      return progress ? { ...heard, ...progress, feedback: "" } : heard;
     }
     case "notice":
       return { ...state, feedback: action.text };

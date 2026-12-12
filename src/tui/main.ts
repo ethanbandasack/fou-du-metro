@@ -63,14 +63,13 @@ function main() {
 
   const size = () => ({ width: out.columns ?? 80, height: out.rows ?? 24 });
   const elapsed = () => Math.floor((Date.now() - startedAt) / 1000);
-  const groups = () => progressBy(lines, new Set(state.found), state.grouping);
+  const groups = () => progressBy(lines, state.found, state.grouping);
 
   const draw = () => {
     const frame = render({
       state,
       groups: groups(),
       title,
-      found: state.found.length,
       total: answers.length,
       elapsedSeconds: elapsed(),
       lastFoundNames: namesOf(state.lastFound),
@@ -103,14 +102,14 @@ function main() {
     stopListening();
     process.stdin.setRawMode(false);
     out.write(LEAVE_ALT_SCREEN);
-    const done = state.found.length === answers.length ? "Bravo ! " : "";
-    console.log(`${done}${state.found.length} / ${answers.length} gares trouvées en ${formatDuration(elapsed())}.`);
+    const done = state.found.size === answers.length ? "Bravo ! " : "";
+    console.log(`${done}${state.found.size} / ${answers.length} gares trouvées en ${formatDuration(elapsed())}.`);
     process.exit(0);
   };
 
   const dispatch = (action: TuiAction) => {
     state = tuiReducer(state, action, matcher);
-    if (state.found.length === answers.length) quit();
+    if (state.found.size === answers.length) quit();
     draw();
   };
   const scroll = (delta: number) =>

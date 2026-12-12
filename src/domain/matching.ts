@@ -6,6 +6,14 @@ export interface Answer {
   names: string[];
 }
 
+/** New discoveries for a classic round, or null when the input adds nothing. */
+export function recordAnswers(found: ReadonlySet<string>, keys: readonly string[]) {
+  if (!keys.length) return null;
+  const lastFound = [...new Set(keys)].filter((key) => !found.has(key));
+  if (!lastFound.length) return null;
+  return { found: new Set([...found, ...lastFound]), lastFound };
+}
+
 export interface AnswerMatcher {
   typed(input: string): string[];
   pasted(text: string): string[];

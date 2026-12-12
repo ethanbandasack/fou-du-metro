@@ -1,3 +1,5 @@
+import { recordAnswers } from "@/domain/matching";
+
 export type QuizStatus = "idle" | "running" | "paused" | "finished";
 
 export interface QuizState {
@@ -38,15 +40,13 @@ export function quizReducer(state: QuizState, action: QuizAction): QuizState {
     case "input":
     case "guess": {
       if (state.status !== "running") return state;
-      const fresh = [...new Set(action.keys)].filter((key) => !state.found.has(key));
-      if (fresh.length === 0) return action.type === "input" ? { ...state, input: action.value } : state;
-      const found = new Set([...state.found, ...fresh]);
+      const progress = recordAnswers(state.found, action.keys);
+      if (!progress) return action.type === "input" ? { ...state, input: action.value } : state;
       return {
         ...state,
+        ...progress,
         input: action.type === "input" ? "" : state.input,
-        found,
-        lastFound: fresh,
-        status: found.size >= state.total ? "finished" : state.status,
+        status: progress.found.size >= state.total ? "finished" : state.status,
       };
     }
     case "stop":

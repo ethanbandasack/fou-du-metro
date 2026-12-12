@@ -1,5 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { buildAnswerIndex, createMatcher, findMentionedAnswers, lookupAnswer } from "@/domain/matching";
+import { buildAnswerIndex, createMatcher, findMentionedAnswers, lookupAnswer, recordAnswers } from "@/domain/matching";
+
+describe("recordAnswers", () => {
+  it("adds each new key once, in discovery order, without changing previous finds", () => {
+    const found = new Set(["nation"]);
+    const next = recordAnswers(found, ["bastille", "nation", "bastille", "lyon"]);
+    expect([...next!.found]).toEqual(["nation", "bastille", "lyon"]);
+    expect(next!.lastFound).toEqual(["bastille", "lyon"]);
+    expect([...found]).toEqual(["nation"]);
+  });
+
+  it("reports no change for a prefix or repeated answer", () => {
+    const found = new Set(["nation"]);
+    expect(recordAnswers(found, [])).toBeNull();
+    expect(recordAnswers(found, ["nation"])).toBeNull();
+  });
+});
 
 describe("createMatcher", () => {
   const answers = [

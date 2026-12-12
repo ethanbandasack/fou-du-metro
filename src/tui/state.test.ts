@@ -19,7 +19,7 @@ const typed = (text: string): TuiAction[] => [...text].map((char) => ({ type: "t
 describe("tuiReducer", () => {
   it("reveals a station as soon as its name is typed and clears the input", () => {
     const state = run(typed("nation"));
-    expect(state).toMatchObject({ input: "", found: ["nation"], lastFound: ["nation"] });
+    expect(state).toMatchObject({ input: "", found: new Set(["nation"]), lastFound: ["nation"] });
   });
 
   it("keeps typing when a prefix matches nothing", () => {
@@ -43,34 +43,34 @@ describe("tuiReducer", () => {
 
   it("finds every station named in pasted text", () => {
     const state = run([pasted("alors Nation et Bastille")]);
-    expect(state).toMatchObject({ input: "", found: ["nation", "bastille"], lastFound: ["nation", "bastille"] });
+    expect(state).toMatchObject({ input: "", found: new Set(["nation", "bastille"]), lastFound: ["nation", "bastille"] });
   });
 
   it("keeps pasted words until they name a station", () => {
     expect(run([pasted("euh Porte"), pasted(" de")]).input).toBe("euh Porte de");
-    expect(run([pasted("euh Porte"), pasted(" de"), pasted(" Vanves")])).toMatchObject({ input: "", found: ["vanves"] });
+    expect(run([pasted("euh Porte"), pasted(" de"), pasted(" Vanves")])).toMatchObject({ input: "", found: new Set(["vanves"]) });
   });
 
   it("says when every pasted station is already found", () => {
     const state = run([pasted("Nation"), pasted("encore Nation")]);
-    expect(state).toMatchObject({ input: "", found: ["nation"], feedback: "« encore Nation » : déjà trouvée" });
+    expect(state).toMatchObject({ input: "", found: new Set(["nation"]), feedback: "« encore Nation » : déjà trouvée" });
   });
 
   it("forgives spelling only for what the microphone hears", () => {
-    expect(run(typed("gaite"), undefined, true).found).toEqual([]);
-    expect(run([pasted("la gaite")], undefined, true).found).toEqual([]);
-    expect(run([pasted("porte de vanve")]).found).toEqual([]);
-    expect(run([heard("la gaite")], undefined, true).found).toEqual(["gaite"]);
-    expect(run([heard("porte de vanve")]).found).toEqual(["vanves"]);
+    expect(run(typed("gaite"), undefined, true).found).toEqual(new Set());
+    expect(run([pasted("la gaite")], undefined, true).found).toEqual(new Set());
+    expect(run([pasted("porte de vanve")]).found).toEqual(new Set());
+    expect(run([heard("la gaite")], undefined, true).found).toEqual(new Set(["gaite"]));
+    expect(run([heard("porte de vanve")]).found).toEqual(new Set(["vanves"]));
   });
 
   it("reads the end of a long transcript", () => {
-    expect(run([heard(`${"bla ".repeat(500)}Nation`)]).found).toEqual(["nation"]);
+    expect(run([heard(`${"bla ".repeat(500)}Nation`)]).found).toEqual(new Set(["nation"]));
   });
 
   it("finds stations heard among other words, leaving the typed input alone", () => {
     const state = run([...typed("bas"), { type: "hear", transcript: "euh Nation" }]);
-    expect(state).toMatchObject({ input: "bas", heard: "euh Nation", found: ["nation"], lastFound: ["nation"] });
+    expect(state).toMatchObject({ input: "bas", heard: "euh Nation", found: new Set(["nation"]), lastFound: ["nation"] });
   });
 
   it("counts a station once while the transcript grows", () => {
@@ -78,7 +78,16 @@ describe("tuiReducer", () => {
       { type: "hear", transcript: "Nation" },
       { type: "hear", transcript: "Nation et Bastille" },
     ]);
-    expect(state).toMatchObject({ found: ["nation", "bastille"], lastFound: ["bastille"] });
+    expect(state).toMatchObject({ found: new Set(["nation", "bastille"]), lastFound: ["bastille"] });
+  });
+
+  it("reuses discoveries on partial input, scrolling and duplicate transcripts", () => {
+    const state = run([heard("Nation")]);
+    const next = run([...typed("ba"), { type: "scroll", delta: 1, max: 2 }, heard("Nation")], state);
+    expect(next.found).toBe(state.found);
+    const fresh = run([heard("Nation et Bastille")], next);
+    expect([...fresh.found]).toEqual(["nation", "bastille"]);
+    expect([...state.found]).toEqual(["nation"]);
   });
 
   it("shows a notice", () => {
