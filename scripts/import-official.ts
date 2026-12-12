@@ -19,8 +19,9 @@ import { formatStationsCsv, type StopRow } from "@/domain/csv";
 import { normalizeLineId } from "@/domain/lines";
 import { normalizeName } from "@/domain/names";
 import { matchRows, missingStops } from "@/server/idfm/audit";
+import { fetchOfficialStops, fetchProjectStops } from "@/server/idfm/client";
 import { dedupeByZone } from "@/server/idfm/dedupe";
-import { IDFM_API, parseOfficialStops, parseProjectStops, type OfficialStop } from "@/server/idfm/official";
+import type { OfficialStop } from "@/server/idfm/official";
 import { insertByDetour, orderByDetour } from "@/server/idfm/order";
 import { loadSources } from "@/server/loadNetwork";
 
@@ -45,12 +46,6 @@ function readLineFiles(): LineFile[] {
 
 const sameLine = (file: LineFile, row: { lineId: string; mode: string }) =>
   normalizeLineId(String(file.data.line)) === row.lineId && file.data.mode.toUpperCase() === row.mode;
-
-async function fetchExport(dataset: string): Promise<unknown[]> {
-  const response = await fetch(`${IDFM_API}/${dataset}/exports/json`);
-  if (!response.ok) throw new Error(`${dataset}: HTTP ${response.status}`);
-  return (await response.json()) as unknown[];
-}
 
 /** Commune and arrondissement (1-20 in Paris, département elsewhere) from geo.api.gouv.fr. */
 async function placeOf(lat: number, lon: number): Promise<{ commune: string; arrondissement: number }> {
@@ -106,7 +101,7 @@ async function main() {
   const projects = process.argv.includes("--projects");
   if (!add && !remove && !dedupe && !projects) throw new Error("pass --dedupe, --remove, --add and/or --projects");
 
-  const official = add || remove ? parseOfficialStops(await fetchExport("emplacement-des-gares-idf")) : [];
+  const official = add || remove ? await fetchOfficialStops() : [];
   let { rows } = loadSources();
   const lineFiles = readLineFiles();
   const matches = matchRows(rows, official);
@@ -173,7 +168,7 @@ async function main() {
   if (add) await addStops(missingStops(rows, official, new Set(matches.values())));
 
   if (projects) {
-    const planned = parseProjectStops(await fetchExport("projets_arrets_idf"), await fetchExport("projets_lignes_idf"), today);
+    const planned = await fetchProjectStops(today);
     // Already on the line: same name, or a station less than 300 m away (current terminus renamed).
     const onLine = (stop: OfficialStop) =>
       rows.some((r) => r.lineId === stop.lineId && (normalizeName(r.name) === normalizeName(stop.name) || km(r, stop) < 0.3));
