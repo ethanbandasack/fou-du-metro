@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { StopRow } from "@/domain/csv";
-import { auditNetwork, formatAudit, matchRows } from "@/server/idfm/audit";
-import type { OfficialStop } from "@/server/idfm/official";
+import { auditNetwork, formatAudit, matchRows, unmatchedRows } from "@/server/idfm/audit";
+import type { OfficialLine, OfficialStop } from "@/server/idfm/official";
 
 const row = (name: string, lineId: string, lat = 48.85, lon = 2.35, zone = ""): StopRow => ({
   name, lineId, mode: "METRO", order: 0, lat, lon, arrondissement: 1, historicFigure: false, colorInName: false,
@@ -11,11 +11,24 @@ const official = (name: string, lineId: string, zdcId: string, lat = 48.85, lon 
   name, lineId, mode: "METRO", lat, lon, zdcId, zdcName: name, openedOn: null,
 });
 
-function audit(rows: StopRow[], officialStops: OfficialStop[], officialLines = []) {
+function audit(rows: StopRow[], officialStops: OfficialStop[], officialLines: OfficialLine[] = []) {
   return auditNetwork({ rows, official: officialStops, officialLines });
 }
 
 describe("auditNetwork", () => {
+  it("uses the same opening day for matching, reporting and removal", () => {
+    const listed = { ...row("Bagneux", "15"), opening: "2027-01-31" };
+    const unlisted = { ...row("Louvre", "1"), opening: "2027-01-31" };
+    const input = { rows: [listed, unlisted], official: [official("Bagneux", "15", "z1")], officialLines: [] };
+    expect(auditNetwork(input, "2027-01-30")).toMatchObject({ unmatched: [], zones: [] });
+    expect(auditNetwork(input, "2027-01-31")).toMatchObject({
+      unmatched: [{ lineId: "1", name: "Louvre" }],
+      zones: [{ name: "Bagneux", official: "z1" }],
+    });
+    const matches = matchRows(input.rows, input.official, "2027-01-31");
+    expect(unmatchedRows(input.rows, matches, "2027-01-31")).toEqual([unlisted]);
+  });
+
   it("matches a stop spelled differently on the same line", () => {
     const result = audit([row("La Défense (Grande Arche)", "1")], [official("La Défense", "1", "z1", 48.851)]);
     expect(result.unmatched).toEqual([]);
@@ -58,7 +71,7 @@ describe("auditNetwork", () => {
     const result = audit([row("Nation", "1")], [official("Nation", "1", "z1")], [
       { lineId: "1", active: true, colors: { background: "#123456", text: "#FFFFFF" } },
       { lineId: "18", active: true, colors: { background: "#00A092", text: "#FFFFFF" } },
-    ] as never);
+    ]);
     expect(result.colors).toEqual([{ lineId: "1", local: "#FFBE00 / #000000", official: "#123456 / #FFFFFF" }]);
   });
 });

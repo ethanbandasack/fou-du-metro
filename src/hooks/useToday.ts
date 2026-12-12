@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from 'react';
+import { utcDay } from '@/domain/format';
 
 const noSubscription = () => () => {};
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => utcDay(new Date());
 
 /**
  * Today's ISO date on the client. The server render (prerendered at build time) uses "",

@@ -5,7 +5,7 @@
  * Run with `npm run tui -- --help`.
  */
 import readline from "node:readline";
-import { formatDuration } from "@/domain/format";
+import { formatDuration, utcDay } from "@/domain/format";
 import { MODE_LABELS, type Mode } from "@/domain/lines";
 import { createMatcher } from "@/domain/matching";
 import type { Line } from "@/domain/network";
@@ -47,7 +47,7 @@ function main() {
     selectedModes: options.modes,
     selectedLines: options.lines,
     includeFuture: options.future,
-    today: new Date().toISOString().slice(0, 10),
+    today: utcDay(new Date()),
   });
   if (lines.length === 0) {
     console.error("Aucune ligne ne correspond à ces options.\n\n" + USAGE);

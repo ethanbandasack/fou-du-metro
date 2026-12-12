@@ -16,9 +16,10 @@ import fs from "node:fs";
 import path from "node:path";
 import yaml from "js-yaml";
 import { formatStationsCsv, type StopRow } from "@/domain/csv";
+import { utcDay } from "@/domain/format";
 import { normalizeLineId } from "@/domain/lines";
 import { normalizeName } from "@/domain/names";
-import { matchRows, missingStops } from "@/server/idfm/audit";
+import { matchRows, missingStops, unmatchedRows } from "@/server/idfm/audit";
 import { fetchOfficialStops, fetchProjectStops } from "@/server/idfm/client";
 import { dedupeByZone } from "@/server/idfm/dedupe";
 import { distanceKm } from "@/server/idfm/distance";
@@ -28,7 +29,7 @@ import { loadSources } from "@/server/loadNetwork";
 
 const DATA = path.join(process.cwd(), "src/data");
 const LINES = path.join(DATA, "lines");
-const today = new Date().toISOString().slice(0, 10);
+const today = utcDay(new Date());
 
 interface LineFile {
   file: string;
@@ -103,7 +104,7 @@ async function main() {
   const official = add || remove ? await fetchOfficialStops() : [];
   let { rows } = loadSources();
   const lineFiles = readLineFiles();
-  const matches = matchRows(rows, official);
+  const matches = matchRows(rows, official, today);
 
   const dropFromLineFile = (gone: StopRow) => {
     const file = lineFiles.find((f) => sameLine(f, gone));
@@ -124,10 +125,8 @@ async function main() {
   }
 
   if (remove) {
-    // Future rows are not in the open-network data: keep them.
-    const unofficial = (row: StopRow) => !matches.has(row) && !(row.opening && row.opening > today);
-    const unmatched = rows.filter(unofficial);
-    rows = rows.filter((row) => !unofficial(row));
+    const unmatched = new Set(unmatchedRows(rows, matches, today));
+    rows = rows.filter((row) => !unmatched.has(row));
     for (const gone of unmatched) {
       dropFromLineFile(gone);
       console.log(`- removed ${gone.lineId} · ${gone.name}`);

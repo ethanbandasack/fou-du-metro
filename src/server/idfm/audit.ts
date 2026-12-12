@@ -1,6 +1,8 @@
 import type { StopRow } from "@/domain/csv";
+import { utcDay } from "@/domain/format";
 import { lineColors } from "@/domain/lines";
 import { simplifyName } from "@/domain/names";
+import { isOpen } from "@/domain/selection";
 import { distanceKm } from "@/server/idfm/distance";
 import type { OfficialLine, OfficialStop } from "@/server/idfm/official";
 
@@ -41,11 +43,11 @@ function nameSimilarity(local: string, official: string): number {
 export function matchRows(
   rows: StopRow[],
   official: OfficialStop[],
-  today: string = new Date().toISOString().slice(0, 10),
+  today = utcDay(new Date()),
 ): Map<StopRow, OfficialStop> {
   const matches = new Map<StopRow, OfficialStop>();
   for (const row of rows) {
-    if (row.opening && row.opening > today) continue;
+    if (!isOpen(row.opening, today)) continue;
     let best: OfficialStop | undefined;
     let bestScore = MIN_MATCH_SCORE;
     for (const stop of official) {
@@ -58,6 +60,11 @@ export function matchRows(
     if (best) matches.set(row, best);
   }
   return matches;
+}
+
+/** Only open stops missing from the official network are reported or removed. */
+export function unmatchedRows(rows: StopRow[], matches: ReadonlyMap<StopRow, OfficialStop>, today: string): StopRow[] {
+  return rows.filter((row) => isOpen(row.opening, today) && !matches.has(row));
 }
 
 /**
@@ -75,12 +82,14 @@ export function missingStops(rows: StopRow[], official: OfficialStop[], matched:
   });
 }
 
-export function auditNetwork(input: { rows: StopRow[]; official: OfficialStop[]; officialLines: OfficialLine[] }): Audit {
+export function auditNetwork(
+  input: { rows: StopRow[]; official: OfficialStop[]; officialLines: OfficialLine[] },
+  today = utcDay(new Date()),
+): Audit {
   const { rows, official, officialLines } = input;
-  const matches = matchRows(rows, official);
+  const matches = matchRows(rows, official, today);
   const matched = new Set(matches.values());
   const localLines = new Set(rows.map((row) => row.lineId));
-  const today = new Date().toISOString().slice(0, 10);
 
   const zones = rows.flatMap((row) => {
     const officialZone = matches.get(row)?.zdcId;
@@ -97,8 +106,7 @@ export function auditNetwork(input: { rows: StopRow[]; official: OfficialStop[];
   });
 
   return {
-    // Future stations are not in the open-network data yet.
-    unmatched: rows.filter((row) => !matches.has(row) && !(row.opening && row.opening > today)).map(({ lineId, name }) => ({ lineId, name })),
+    unmatched: unmatchedRows(rows, matches, today).map(({ lineId, name }) => ({ lineId, name })),
     missing: missingStops(rows, official, matched).map(({ lineId, name }) => ({ lineId, name })),
     zones,
     colors,
