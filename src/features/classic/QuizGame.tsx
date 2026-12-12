@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useState } from 'react';
 import { BookOpen, CalendarClock, Eye, EyeOff, Flame, LogIn, LogOut, Map as MapIcon, Settings, Trophy, User as UserIcon } from 'lucide-react';
 import { ToolbarButton } from '@/components/ToolbarButton';
 import { formatDuration } from '@/domain/format';
@@ -29,8 +29,6 @@ export function QuizGame({ lines }: { lines: Line[] }) {
   const [showScores, setShowScores] = useState(false);
   const [showLogin, setShowLogin] = useState(false);
   const [showAllAnswers, setShowAllAnswers] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const headerRef = useRef<HTMLDivElement>(null);
 
   const today = useToday();
   const { selectedLines, selectedModes, includeFuture } = settings;
@@ -61,23 +59,7 @@ export function QuizGame({ lines }: { lines: Line[] }) {
     return () => clearInterval(id);
   }, [quiz.status]);
 
-  // Focus the input whenever play (re)starts
-  useEffect(() => {
-    if (quiz.status === 'running') inputRef.current?.focus();
-  }, [quiz.status]);
-
   const { scores, deleteScore, clearScores } = useQuizScores(quiz, settings, player, hardcore);
-
-  // Line headers stick below this header: expose its height to CSS
-  useEffect(() => {
-    const el = headerRef.current;
-    if (!el) return;
-    const update = () => document.documentElement.style.setProperty('--quiz-header-height', `${el.offsetHeight}px`);
-    update();
-    const observer = new ResizeObserver(update);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
 
   // Voice: every station named in what the player says counts as typed.
   const voice = useVoice((transcript) => {
@@ -129,15 +111,11 @@ export function QuizGame({ lines }: { lines: Line[] }) {
       </div>
 
       <PlayBar
-        ref={headerRef}
         quiz={quiz}
-        inputRef={inputRef}
         lastFoundNames={quiz.lastFound.map(key => namesByKey.get(key) ?? key)}
         voice={voice}
         onInput={value => dispatch({ type: 'input', value, keys: matcher.typed(value) })}
-        onStart={() => dispatch({ type: 'start' })}
-        onTogglePause={() => dispatch({ type: 'togglePause' })}
-        onStop={() => dispatch({ type: 'stop' })}
+        dispatch={dispatch}
       />
 
       {showLogin && <LoginModal onLogin={login} onClose={() => setShowLogin(false)} />}

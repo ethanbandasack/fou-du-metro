@@ -1,10 +1,10 @@
 'use client';
 
-import { forwardRef, type RefObject } from 'react';
+import { useEffect, useRef, type Dispatch } from 'react';
 import { Flag, Pause, Play } from 'lucide-react';
 import { ToolbarButton } from '@/components/ToolbarButton';
 import { formatDuration } from '@/domain/format';
-import type { QuizState } from '@/features/classic/quizReducer';
+import type { QuizAction, QuizState } from '@/features/classic/quizReducer';
 import { VoiceButton, VoiceStatus } from '@/features/voice/VoiceControls';
 
 interface Voice {
@@ -17,26 +17,35 @@ interface Voice {
 
 interface PlayBarProps {
   quiz: QuizState;
-  inputRef: RefObject<HTMLInputElement | null>;
   lastFoundNames: string[];
   voice: Voice;
   onInput: (value: string) => void;
-  onStart: () => void;
-  onTogglePause: () => void;
-  onStop: () => void;
+  dispatch: Dispatch<QuizAction>;
+}
+
+/** Line headers stick immediately below the play bar, including when it wraps on phones. */
+function observeHeader(element: HTMLDivElement | null) {
+  if (!element) return;
+  const update = () => document.documentElement.style.setProperty('--quiz-header-height', `${element.offsetHeight}px`);
+  update();
+  const observer = new ResizeObserver(update);
+  observer.observe(element);
+  return () => observer.disconnect();
 }
 
 /** Sticky strip of the classic quiz: clock, input or start button, progress. */
-export const PlayBar = forwardRef<HTMLDivElement, PlayBarProps>(function PlayBar(
-  { quiz, inputRef, lastFoundNames, voice, onInput, onStart, onTogglePause, onStop },
-  ref
-) {
+export function PlayBar({ quiz, lastFoundNames, voice, onInput, dispatch }: PlayBarProps) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (quiz.status === 'running') inputRef.current?.focus();
+  }, [quiz.status]);
+
   const isPlaying = quiz.status === 'running' || quiz.status === 'paused';
   const paused = quiz.status === 'paused';
   const progress = quiz.total > 0 ? (quiz.found.size / quiz.total) * 100 : 0;
 
   return (
-    <div ref={ref} className="sticky top-[var(--nav-height)] z-50 bg-card border-b border-border shadow-sm">
+    <div ref={observeHeader} className="sticky top-[var(--nav-height)] z-50 bg-card border-b border-border shadow-sm">
       <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 px-3 sm:px-4 pt-3">
         <span className="mr-auto sm:mr-0 w-[4.5rem] shrink-0 text-lg sm:text-2xl font-mono font-bold tabular-nums" aria-label="Temps écoulé">
           {formatDuration(quiz.elapsedSeconds)}
@@ -63,13 +72,13 @@ export const PlayBar = forwardRef<HTMLDivElement, PlayBarProps>(function PlayBar
               onToggle={voice.toggle}
               className="h-12"
             />
-            <ToolbarButton icon={paused ? Play : Pause} label={paused ? 'Reprendre' : 'Pause'} onClick={onTogglePause} className="h-12" />
-            <ToolbarButton icon={Flag} label="Terminer" onClick={onStop} className="h-12" />
+            <ToolbarButton icon={paused ? Play : Pause} label={paused ? 'Reprendre' : 'Pause'} onClick={() => dispatch({ type: 'togglePause' })} className="h-12" />
+            <ToolbarButton icon={Flag} label="Terminer" onClick={() => dispatch({ type: 'stop' })} className="h-12" />
           </>
         ) : (
           <button
             type="button"
-            onClick={onStart}
+            onClick={() => dispatch({ type: 'start' })}
             disabled={quiz.total === 0}
             className="flex-1 h-12 flex items-center justify-center gap-2 bg-accent text-accent-foreground border border-border font-black uppercase tracking-wide text-xs hover:opacity-85 transition-opacity disabled:opacity-40"
           >
@@ -95,4 +104,4 @@ export const PlayBar = forwardRef<HTMLDivElement, PlayBarProps>(function PlayBar
       </div>
     </div>
   );
-});
+}
