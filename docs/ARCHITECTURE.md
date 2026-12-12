@@ -64,16 +64,20 @@ server date to the current UTC date for station openings.
   close spellings. Dictation in hardcore still requires every word. Both classic clients
   use `recordAnswers` to count new keys once in discovery order.
 - `domain/format.ts` formats durations and UTC opening dates.
-- `domain/geo.ts`: projection to kilometres, map framing and zoom, line paths cut at branch jumps.
+- `domain/geo.ts` projects coordinates to kilometres, frames and pans the view,
+  handles zoom around a point and splits line paths at branch jumps.
 - In `features/classic`, `quizReducer` owns the round, input, found keys and clock.
   `useClassicQuiz` connects it to the selection, timer and dictation. `useQuizScores` saves
   a nonempty result for a logged-in player when the round enters the finished state.
-  `PlayBar` handles focus and measurement. The table and map reuse unchanged progress.
+  `PlayBar` handles focus and measurement. `QuizTable` tracks per-line display choices.
+  Each `StationRow` receives its own result so unaffected rows can be reused.
 - In `features/intersection`, `categories.ts` builds choices and filters targets.
   `stationIndex.ts` indexes names and aliases for cards and suggestions.
   `intersectionReducer` handles question changes, guesses, dictation and reveal.
   `IntersectionSettings` edits the choices and `StationGrid` shows cards in network order.
-- `features/map`: `StationMap`, a dependency-free SVG map (pan, zoom, labels when zoomed in).
+- In `features/map`, `geometry.ts` projects stops once per selection. `useMapView`
+  handles pointer gestures and zoom. Panning only changes the SVG viewBox.
+  `MapLayers` draws a dot per stop and, when zoomed in, one label per known key.
 - `features/voice/voiceSession.ts` wraps the Web Speech API and restarts after silence.
   `useVoice` keeps the session in sync with the active quiz and passes transcripts to the
   latest handler. Both quizzes use the same controls and Alt+V shortcut.

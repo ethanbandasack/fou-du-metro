@@ -34,6 +34,22 @@ both revisions. The static page uses an empty date until hydration.
    line. Each nonempty game saves once. Guests and empty games save nothing.
    Check legacy player and score formats, reload, and deletion.
 
+### Map and table
+
+- On the default network, finding `Nation` reveals four rows and highlights
+  four dots. Zoom in until labels appear. There should be one label for Nation.
+  Hide unknown dots, then reveal all answers and compare found and missed dots.
+- Double-click and use the wheel away from the center. The point under the
+  cursor stays fixed during zoom. Drag, recenter and change the selection.
+  Changing only the difficulty keeps the current map position.
+- Toggle answers and collapse one line, then find a station on a different
+  line. Manual choices persist. A completed line with no manual choice
+  collapses. Badges with the same abbreviation share one visual slot while the
+  accessible label includes all visible line names.
+- For timing comparisons, use the same station sequence and viewport on both
+  builds. Measure the input event through the progress update and pointer
+  movement through the SVG viewBox change separately from painting.
+
 ## Intersection
 
 1. Select one category and line 1. Submit `Nation`, then repeat it. A typed
