@@ -92,7 +92,7 @@ ones. Sources and the migration plan: [DATA-SOURCES.md](DATA-SOURCES.md).
 
 ## Testing maintenance changes
 
-Run `npm test -- src/server/idfm` for the focused checks. For end-to-end comparisons,
+Run `npm test -- src/server` for the focused checks. For end-to-end comparisons,
 start each script from a fresh temporary directory containing a small `src/data/` tree.
 Use the same date and stubbed IDFM and commune responses for both revisions.
 
