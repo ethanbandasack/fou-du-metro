@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fitViewBox, lineSegments, project, zoomViewBox } from "@/domain/geo";
+import { fitViewBox, lineSegments, panViewBox, project, zoomViewBox } from "@/domain/geo";
 
 describe("project", () => {
   it("maps coordinates to kilometres, north up", () => {
@@ -29,10 +29,23 @@ describe("fitViewBox", () => {
 });
 
 describe("zoomViewBox", () => {
+  it("uses the current center for button zoom, including after a pan", () => {
+    const view = { x: 5, y: -15, width: 20, height: 10 };
+    expect(zoomViewBox(view, 0.5)).toEqual({ x: 10, y: -12.5, width: 10, height: 5 });
+  });
+
   it("zooms around a fixed point", () => {
     const view = zoomViewBox({ x: 0, y: 0, width: 10, height: 10 }, 0.5, { x: 10, y: 10 });
     expect(view).toEqual({ x: 5, y: 5, width: 5, height: 5 });
   });
+});
+
+it("pans relative to the original pointer and view without changing the scale", () => {
+  const view = { x: 5, y: 7, width: 8, height: 6 };
+  const origin = { x: 6, y: 9 };
+  expect(panViewBox(view, origin, { x: 8, y: 7 })).toEqual({ ...view, x: 3, y: 9 });
+  expect(panViewBox(view, origin, { x: 7, y: 10 })).toEqual({ ...view, x: 4, y: 6 });
+  expect(panViewBox(view, origin, origin)).toEqual(view);
 });
 
 describe("lineSegments", () => {

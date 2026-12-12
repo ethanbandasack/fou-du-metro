@@ -39,14 +39,23 @@ export function fitViewBox(points: Point[], { margin, trim = 0 }: { margin: numb
   return { x: minX - margin, y: minY - margin, width: maxX - minX + 2 * margin, height: maxY - minY + 2 * margin };
 }
 
-/** Scales the box by `factor` (< 1 zooms in) keeping `center` at the same place on screen. */
-export function zoomViewBox(view: ViewBox, factor: number, center: Point): ViewBox {
+/** Scale around the pointer or, for the zoom buttons, the center of the current view. */
+export function zoomViewBox(
+  view: ViewBox,
+  factor: number,
+  center: Point = { x: view.x + view.width / 2, y: view.y + view.height / 2 },
+): ViewBox {
   return {
     x: center.x - (center.x - view.x) * factor,
     y: center.y - (center.y - view.y) * factor,
     width: view.width * factor,
     height: view.height * factor,
   };
+}
+
+/** Both pointer positions are in the coordinate system from the start of the drag. */
+export function panViewBox(view: ViewBox, origin: Point, current: Point): ViewBox {
+  return { ...view, x: view.x - (current.x - origin.x), y: view.y - (current.y - origin.y) };
 }
 
 const MIN_JUMP_KM = 3;
