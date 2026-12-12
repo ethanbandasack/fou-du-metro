@@ -1,13 +1,13 @@
 /**
  * Terminal version of the classic quiz: type station names, see only how many
- * are found, overall or per line / arrondissement / city.
+ * are found, overall or per line / arrondissement / city / first letter.
  *
  * Run with `npm run tui -- --help`.
  */
 import readline from "node:readline";
 import { formatDuration } from "@/domain/format";
 import { MODE_LABELS, type Mode } from "@/domain/lines";
-import { buildAnswerIndex } from "@/domain/matching";
+import { createMatcher } from "@/domain/matching";
 import type { Line } from "@/domain/network";
 import { answersOf, selectLines } from "@/domain/selection";
 import { loadNetwork } from "@/server/loadNetwork";
@@ -55,10 +55,7 @@ function main() {
   }
 
   const answers = answersOf(lines);
-  const indexes = {
-    typed: buildAnswerIndex(answers, { hardcore: options.hardcore }),
-    spoken: buildAnswerIndex(answers, { hardcore: options.hardcore, spoken: true }),
-  };
+  const matcher = createMatcher(answers, options.hardcore);
   const names = new Map(answers.map((answer) => [answer.key, answer.names[0]]));
   const title = titleOf(options, lines) + (options.hardcore ? " · hardcore" : "");
   const startedAt = Date.now();
@@ -114,7 +111,7 @@ function main() {
   };
 
   const dispatch = (action: TuiAction) => {
-    state = tuiReducer(state, action, indexes);
+    state = tuiReducer(state, action, matcher);
     if (state.found.length === answers.length) quit();
     draw();
   };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildAnswerIndex } from "@/domain/matching";
+import { createMatcher } from "@/domain/matching";
 import { initialTuiState, tuiReducer, type TuiAction, type TuiState } from "@/tui/state";
 
 const answers = [
@@ -8,12 +8,10 @@ const answers = [
   { key: "vanves", names: ["Porte de Vanves"] },
   { key: "gaite", names: ["Gaîté"] },
 ];
-const indexes = (hardcore = false) => ({
-  typed: buildAnswerIndex(answers, { hardcore }),
-  spoken: buildAnswerIndex(answers, { hardcore, spoken: true }),
-});
-const run = (actions: TuiAction[], state: TuiState = initialTuiState("line"), hardcore = false) =>
-  actions.reduce((s, action) => tuiReducer(s, action, indexes(hardcore)), state);
+function run(actions: TuiAction[], state: TuiState = initialTuiState("line"), hardcore = false) {
+  const matcher = createMatcher(answers, hardcore);
+  return actions.reduce((s, action) => tuiReducer(s, action, matcher), state);
+}
 const pasted = (text: string): TuiAction => ({ type: "paste", text });
 const heard = (transcript: string): TuiAction => ({ type: "hear", transcript });
 const typed = (text: string): TuiAction[] => [...text].map((char) => ({ type: "type", text: char }));

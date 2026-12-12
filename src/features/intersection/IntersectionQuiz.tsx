@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Shuffle } from 'lucide-react';
 import { LineBadge } from '@/components/LineBadge';
 import { isMetroLine } from '@/domain/lines';
-import { buildAnswerIndex, findMentionedAnswers, lookupAnswer } from '@/domain/matching';
+import { createMatcher } from '@/domain/matching';
 import type { Station } from '@/domain/network';
 import {
   buildCategories,
@@ -38,8 +38,7 @@ export function IntersectionQuiz({ allStations }: { allStations: Station[] }) {
   const categories = useMemo(() => buildCategories(stations), [stations]);
   const [hardcore, setHardcore] = useHardcore();
   const answers = useMemo(() => stations.map(s => ({ key: s.name, names: s.aliases })), [stations]);
-  const answerIndex = useMemo(() => buildAnswerIndex(answers, { hardcore }), [answers, hardcore]);
-  const spokenIndex = useMemo(() => buildAnswerIndex(answers, { hardcore, spoken: true }), [answers, hardcore]);
+  const matcher = useMemo(() => createMatcher(answers, hardcore), [answers, hardcore]);
 
   const randomPick = (group: CategoryGroup): Pick => {
     const playable = categories[group].filter(c => !c.custom);
@@ -96,7 +95,7 @@ export function IntersectionQuiz({ allStations }: { allStations: Station[] }) {
   };
 
   const guess = (text: string) => {
-    const newTarget = lookupAnswer(answerIndex, text).find(name => targets.includes(name) && !found.includes(name));
+    const newTarget = matcher.typed(text).find(name => targets.includes(name) && !found.includes(name));
     if (newTarget) {
       setFound(prev => [...prev, newTarget]);
       setInput('');
@@ -108,7 +107,7 @@ export function IntersectionQuiz({ allStations }: { allStations: Station[] }) {
 
   // Voice: every target named in what the player says is found.
   const voice = useVoice((transcript, isFinal) => {
-    const named = findMentionedAnswers(spokenIndex, transcript).filter(name => targets.includes(name));
+    const named = matcher.spoken(transcript).filter(name => targets.includes(name));
     const fresh = named.filter(name => !found.includes(name));
     if (fresh.length > 0) setFound(prev => [...new Set([...prev, ...fresh])]);
     else if (isFinal && named.length === 0) shake();

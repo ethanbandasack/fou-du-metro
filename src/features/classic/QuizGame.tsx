@@ -4,7 +4,7 @@ import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { BookOpen, CalendarClock, Eye, EyeOff, Flame, LogIn, LogOut, Map as MapIcon, Settings, Trophy, User as UserIcon } from 'lucide-react';
 import { ToolbarButton } from '@/components/ToolbarButton';
 import { formatDuration } from '@/domain/format';
-import { buildAnswerIndex, findMentionedAnswers, lookupAnswer } from '@/domain/matching';
+import { createMatcher } from '@/domain/matching';
 import type { Line } from '@/domain/network';
 import { LoginModal } from '@/features/auth/LoginModal';
 import { useAuth } from '@/features/auth/useAuth';
@@ -44,8 +44,7 @@ export function QuizGame({ lines }: { lines: Line[] }) {
   const openLines = useMemo(() => openLineIds(lines, today), [lines, today]);
   const answers = useMemo(() => answersOf(playLines), [playLines]);
   const [hardcore, setHardcore] = useHardcore();
-  const answerIndex = useMemo(() => buildAnswerIndex(answers, { hardcore }), [answers, hardcore]);
-  const spokenIndex = useMemo(() => buildAnswerIndex(answers, { hardcore, spoken: true }), [answers, hardcore]);
+  const matcher = useMemo(() => createMatcher(answers, hardcore), [answers, hardcore]);
   const namesByKey = useMemo(() => new Map(answers.map(a => [a.key, a.names[0]])), [answers]);
 
   const [quiz, dispatch] = useReducer(quizReducer, answers.length, initialQuizState);
@@ -105,7 +104,7 @@ export function QuizGame({ lines }: { lines: Line[] }) {
 
   const handleInput = (value: string) => {
     setInput(value);
-    const keys = lookupAnswer(answerIndex, value);
+    const keys = matcher.typed(value);
     if (keys.some(key => !quiz.found.includes(key))) {
       dispatch({ type: 'guess', keys });
       setInput('');
@@ -115,7 +114,7 @@ export function QuizGame({ lines }: { lines: Line[] }) {
   // Voice: every station named in what the player says counts as typed.
   const voice = useVoice((transcript) => {
     if (quiz.status !== 'running') return;
-    const keys = findMentionedAnswers(spokenIndex, transcript);
+    const keys = matcher.spoken(transcript);
     if (keys.length > 0) dispatch({ type: 'guess', keys });
   });
   const stopVoice = voice.stop;
