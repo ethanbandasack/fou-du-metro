@@ -1,26 +1,22 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useReducer, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { BookOpen, CalendarClock, Eye, EyeOff, Flame, LogIn, LogOut, Map as MapIcon, Settings, Trophy, User as UserIcon } from 'lucide-react';
 import { ToolbarButton } from '@/components/ToolbarButton';
 import { formatDuration } from '@/domain/format';
-import { createMatcher } from '@/domain/matching';
 import type { Line } from '@/domain/network';
 import { LoginModal } from '@/features/auth/LoginModal';
 import { useAuth } from '@/features/auth/useAuth';
 import { LineFilter } from '@/features/classic/LineFilter';
 import { QuizTable } from '@/features/classic/QuizTable';
-import { initialQuizState, quizReducer } from '@/features/classic/quizReducer';
+import { useClassicQuiz } from '@/features/classic/useClassicQuiz';
 import { PlayBar } from '@/features/classic/PlayBar';
 import { ScoresPanel } from '@/features/classic/ScoresPanel';
 import { useQuizScores } from '@/features/classic/useQuizScores';
-import { answersOf, openLineIds, selectLines } from '@/domain/selection';
 import { DEFAULT_SETTINGS, parseStoredSettings, SETTINGS_STORAGE_KEY, type QuizSettings } from '@/features/classic/settings';
 import { StationMap } from '@/features/map/StationMap';
-import { useVoice } from '@/features/voice/useVoice';
 import { useHardcore } from '@/hooks/useHardcore';
 import { useLocalStorageState } from '@/hooks/useLocalStorageState';
-import { useToday } from '@/hooks/useToday';
 
 export function QuizGame({ lines }: { lines: Line[] }) {
   const { player, loading: authLoading, login, logout } = useAuth();
@@ -30,43 +26,10 @@ export function QuizGame({ lines }: { lines: Line[] }) {
   const [showLogin, setShowLogin] = useState(false);
   const [showAllAnswers, setShowAllAnswers] = useState(false);
 
-  const today = useToday();
-  const { selectedLines, selectedModes, includeFuture } = settings;
-  const playLines = useMemo(
-    () => selectLines(lines, { selectedLines, selectedModes, includeFuture, today }),
-    [lines, selectedLines, selectedModes, includeFuture, today]
-  );
-  const openLines = useMemo(() => openLineIds(lines, today), [lines, today]);
-  const answers = useMemo(() => answersOf(playLines), [playLines]);
   const [hardcore, setHardcore] = useHardcore();
-  const matcher = useMemo(() => createMatcher(answers, hardcore), [answers, hardcore]);
-  const namesByKey = useMemo(() => new Map(answers.map(a => [a.key, a.names[0]])), [answers]);
-
-  const [quiz, dispatch] = useReducer(quizReducer, answers.length, initialQuizState);
-  const isComplete = quiz.total > 0 && quiz.found.size === quiz.total;
-
-  // A new selection or a change of difficulty starts a new game.
-  const [quizRules, setQuizRules] = useState({ answers, hardcore });
-  if (quizRules.answers !== answers || quizRules.hardcore !== hardcore) {
-    setQuizRules({ answers, hardcore });
-    dispatch({ type: 'reset', total: answers.length });
-  }
-
-  // Clock
-  useEffect(() => {
-    if (quiz.status !== 'running') return;
-    const id = setInterval(() => dispatch({ type: 'tick' }), 1000);
-    return () => clearInterval(id);
-  }, [quiz.status]);
-
+  const { quiz, dispatch, playLines, openLines, lastFoundNames, voice, onInput } = useClassicQuiz(lines, settings, hardcore);
   const { scores, deleteScore, clearScores } = useQuizScores(quiz, settings, player, hardcore);
-
-  // Voice: every station named in what the player says counts as typed.
-  const voice = useVoice(quiz.status === 'running', (transcript) => {
-    if (quiz.status !== 'running') return;
-    const keys = matcher.spoken(transcript);
-    if (keys.length > 0) dispatch({ type: 'guess', keys });
-  });
+  const isComplete = quiz.total > 0 && quiz.found.size === quiz.total;
 
   const updateSettings = (patch: Partial<QuizSettings>) => setSettings(prev => ({ ...prev, ...patch }));
   const setShowUnfound = useCallback((showUnfoundOnMap: boolean) => {
@@ -108,9 +71,9 @@ export function QuizGame({ lines }: { lines: Line[] }) {
 
       <PlayBar
         quiz={quiz}
-        lastFoundNames={quiz.lastFound.map(key => namesByKey.get(key) ?? key)}
+        lastFoundNames={lastFoundNames}
         voice={voice}
-        onInput={value => dispatch({ type: 'input', value, keys: matcher.typed(value) })}
+        onInput={onInput}
         dispatch={dispatch}
       />
 

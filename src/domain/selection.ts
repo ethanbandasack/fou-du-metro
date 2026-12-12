@@ -41,6 +41,15 @@ export function answersOf(lines: Line[]): Answer[] {
   return [...names].map(([key, spellings]) => ({ key, names: [...spellings] }));
 }
 
+/** The classic web and terminal quizzes share selection, answer keys and feedback names. */
+export function classicSelection(networkLines: Line[], selection: LineSelection) {
+  const lines = selectLines(networkLines, selection);
+  const answers = answersOf(lines);
+  const byKey = new Map(answers.map(({ key, names }) => [key, names[0]]));
+  const namesOf = (keys: readonly string[]) => keys.map((key) => byKey.get(key) ?? key);
+  return { lines, answers, namesOf };
+}
+
 /** Stations open on `today`, each keeping only its open lines. */
 export function openStations(stations: Station[], lines: Line[], today: string): Station[] {
   const open = openLineIds(lines, today);

@@ -9,7 +9,7 @@ import { formatDuration } from "@/domain/format";
 import { MODE_LABELS, type Mode } from "@/domain/lines";
 import { createMatcher } from "@/domain/matching";
 import type { Line } from "@/domain/network";
-import { answersOf, selectLines } from "@/domain/selection";
+import { classicSelection } from "@/domain/selection";
 import { loadNetwork } from "@/server/loadNetwork";
 import { parseOptions, USAGE, type TuiOptions } from "@/tui/options";
 import { progressBy } from "@/tui/progress";
@@ -43,7 +43,7 @@ function main() {
     process.exit(1);
   }
 
-  const lines = selectLines(loadNetwork().lines, {
+  const { lines, answers, namesOf } = classicSelection(loadNetwork().lines, {
     selectedModes: options.modes,
     selectedLines: options.lines,
     includeFuture: options.future,
@@ -54,9 +54,7 @@ function main() {
     process.exit(1);
   }
 
-  const answers = answersOf(lines);
   const matcher = createMatcher(answers, options.hardcore);
-  const names = new Map(answers.map((answer) => [answer.key, answer.names[0]]));
   const title = titleOf(options, lines) + (options.hardcore ? " · hardcore" : "");
   const startedAt = Date.now();
   const out = process.stdout;
@@ -75,7 +73,7 @@ function main() {
       found: state.found.length,
       total: answers.length,
       elapsedSeconds: elapsed(),
-      lastFoundNames: state.lastFound.map((key) => names.get(key) ?? key),
+      lastFoundNames: namesOf(state.lastFound),
       listening,
       ...size(),
       color: options.color,
