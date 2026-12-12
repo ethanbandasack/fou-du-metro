@@ -1,5 +1,4 @@
 import { isMetroLine, lineColors, lineLabel, type LineColors } from "@/domain/lines";
-import { normalizeName, simplifyName } from "@/domain/names";
 import type { Station } from "@/domain/network";
 
 export const CATEGORY_GROUPS = {
@@ -159,17 +158,4 @@ export function categoryFilter(category: Category, customValue: string): Station
 /** Names of the stations matching every filter. */
 export function findTargets(stations: Station[], filters: StationFilter[]): string[] {
   return [...new Set(stations.filter((s) => filters.every((matches) => matches(s))).map((s) => s.name))];
-}
-
-/** Stations whose name or alias contains the input; those starting with it come first. */
-export function suggestStations(stations: Station[], input: string, limit = 8): Station[] {
-  const query = simplifyName(input);
-  if (input.trim().length < 2 || !query) return [];
-  const forms = (name: string) => [simplifyName(name), normalizeName(name)];
-  const startsWithQuery = (s: Station) => forms(s.name).some((form) => form.startsWith(query));
-
-  return stations
-    .filter((s) => s.aliases.some((alias) => forms(alias).some((form) => form.includes(query))))
-    .sort((a, b) => Number(startsWithQuery(b)) - Number(startsWithQuery(a)) || a.name.localeCompare(b.name))
-    .slice(0, limit);
 }

@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useReducer, useRef, useState, type SubmitEvent } from 'react';
 import { Shuffle } from 'lucide-react';
 import { LineBadge } from '@/components/LineBadge';
-import { isMetroLine } from '@/domain/lines';
 import { createMatcher } from '@/domain/matching';
 import type { Station } from '@/domain/network';
 import {
@@ -13,12 +12,12 @@ import {
   questionTargets,
   randomPick,
   selectedCategory,
-  suggestStations,
   type Category,
   type Categories,
   type CategoryGroup,
   type CategoryPick,
 } from '@/features/intersection/categories';
+import { indexMetroStations } from '@/features/intersection/stationIndex';
 import { useHardcore } from '@/hooks/useHardcore';
 import { useVoice } from '@/features/voice/useVoice';
 import { VoiceButton, VoiceStatus } from '@/features/voice/VoiceControls';
@@ -30,10 +29,9 @@ const sideButton =
   'w-full bg-card text-foreground py-2 text-[10px] font-black tracking-[0.2em] border border-border hover:bg-accent hover:text-accent-foreground transition-all';
 
 export function IntersectionQuiz({ allStations }: { allStations: Station[] }) {
-  const stations = useMemo(() => allStations.filter(s => s.lines.some(isMetroLine)), [allStations]);
+  const { stations, answers, byName, suggest } = useMemo(() => indexMetroStations(allStations), [allStations]);
   const categories = useMemo(() => buildCategories(stations), [stations]);
   const [hardcore, setHardcore] = useHardcore();
-  const answers = useMemo(() => stations.map(s => ({ key: s.name, names: s.aliases })), [stations]);
   const matcher = useMemo(() => createMatcher(answers, hardcore), [answers, hardcore]);
 
   // This quiz mounts after the player selects it, so random picks only run on the client.
@@ -53,8 +51,8 @@ export function IntersectionQuiz({ allStations }: { allStations: Station[] }) {
 
   const suggestions = useMemo(
     // Suggestions would hand out the exact names: none in hardcore.
-    () => (suggestionsEnabled && !hardcore ? suggestStations(stations, input) : []),
-    [stations, input, suggestionsEnabled, hardcore]
+    () => (suggestionsEnabled && !hardcore ? suggest(input) : []),
+    [suggest, input, suggestionsEnabled, hardcore]
   );
 
   useEffect(() => {
@@ -200,7 +198,7 @@ export function IntersectionQuiz({ allStations }: { allStations: Station[] }) {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-px bg-border border border-border">
               {(revealed ? targets : targets.filter(name => found.has(name))).map(name => {
                 const isFound = found.has(name);
-                const station = stations.find(s => s.name === name);
+                const station = byName.get(name);
                 return (
                   <div key={name} className={`bg-card p-5 flex flex-col justify-between h-32 font-parisine ${isFound ? '' : 'opacity-70 contrast-[0.8] italic'}`}>
                     <div>
