@@ -21,15 +21,14 @@ import { normalizeName } from "@/domain/names";
 import { matchRows, missingStops } from "@/server/idfm/audit";
 import { fetchOfficialStops, fetchProjectStops } from "@/server/idfm/client";
 import { dedupeByZone } from "@/server/idfm/dedupe";
+import { distanceKm } from "@/server/idfm/distance";
 import type { OfficialStop } from "@/server/idfm/official";
-import { insertByDetour, orderByDetour } from "@/server/idfm/order";
+import { extendLine } from "@/server/idfm/order";
 import { loadSources } from "@/server/loadNetwork";
 
 const DATA = path.join(process.cwd(), "src/data");
 const LINES = path.join(DATA, "lines");
 const today = new Date().toISOString().slice(0, 10);
-const km = (a: { lat: number; lon: number }, b: { lat: number; lon: number }) =>
-  Math.hypot((a.lat - b.lat) * 110.574, (a.lon - b.lon) * 73.3);
 
 interface LineFile {
   file: string;
@@ -70,7 +69,7 @@ async function placeOf(lat: number, lon: number): Promise<{ commune: string; arr
 async function newRow(stop: OfficialStop, rows: StopRow[]): Promise<{ row: StopRow; curated: boolean }> {
   const template =
     rows.find((r) => stop.zdcId !== "" && r.zone === stop.zdcId) ??
-    rows.find((r) => normalizeName(r.name) === normalizeName(stop.name) && km(r, stop) < 1);
+    rows.find((r) => normalizeName(r.name) === normalizeName(stop.name) && distanceKm(r, stop) < 1);
   const place = template ?? (await placeOf(stop.lat, stop.lon));
   const opened = stop.openedOn && stop.openedOn <= today ? stop.openedOn : null;
   return {
@@ -154,12 +153,7 @@ async function main() {
       const located = file.data.stations
         .map((name) => rows.find((r) => r.lineId === lineId && normalizeName(r.name) === normalizeName(name)))
         .filter((r): r is StopRow => r !== undefined);
-      const nearest = (r: StopRow) => Math.min(...located.map((l) => km(l, r)));
-      const order =
-        located.length === 0
-          ? orderByDetour(newcomers)
-          : [...newcomers].sort((a, b) => nearest(a) - nearest(b)).reduce((o, r) => insertByDetour(o, r), located);
-      file.data.stations = order.map((r) => r.name);
+      file.data.stations = extendLine(located, newcomers).map((r) => r.name);
       file.changed = true;
       for (const row of newcomers) row.order = file.data.stations.indexOf(row.name) + 1;
     }
@@ -171,7 +165,7 @@ async function main() {
     const planned = await fetchProjectStops(today);
     // Already on the line: same name, or a station less than 300 m away (current terminus renamed).
     const onLine = (stop: OfficialStop) =>
-      rows.some((r) => r.lineId === stop.lineId && (normalizeName(r.name) === normalizeName(stop.name) || km(r, stop) < 0.3));
+      rows.some((r) => r.lineId === stop.lineId && (normalizeName(r.name) === normalizeName(stop.name) || distanceKm(r, stop) < 0.3));
     await addStops(planned.filter((stop) => !onLine(stop)));
   }
 

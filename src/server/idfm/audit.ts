@@ -1,6 +1,7 @@
 import type { StopRow } from "@/domain/csv";
 import { lineColors } from "@/domain/lines";
 import { simplifyName } from "@/domain/names";
+import { distanceKm } from "@/server/idfm/distance";
 import type { OfficialLine, OfficialStop } from "@/server/idfm/official";
 
 /** Differences between the local data and IDFM open data. */
@@ -19,8 +20,6 @@ const MAX_MATCH_KM = 1.5;
 const MIN_MATCH_SCORE = -0.5;
 const STOP_WORDS = new Set(["de", "la", "le", "les", "du", "des", "d", "l", "gare", "et"]);
 
-const km = (a: { lat: number; lon: number }, b: { lat: number; lon: number }) =>
-  Math.hypot((a.lat - b.lat) * 110.574, (a.lon - b.lon) * 73.3);
 const bare = (name: string) => simplifyName(name.replace(/\([^)]*\)/g, ""));
 const words = (name: string) =>
   new Set(name.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").match(/[a-z0-9]+/g)?.filter((w) => !STOP_WORDS.has(w)));
@@ -51,7 +50,7 @@ export function matchRows(
     let bestScore = MIN_MATCH_SCORE;
     for (const stop of official) {
       if (stop.lineId !== row.lineId) continue;
-      const distance = km(row, stop);
+      const distance = distanceKm(row, stop);
       if (distance > MAX_MATCH_KM) continue;
       const score = nameSimilarity(row.name, stop.name) - distance;
       if (score > bestScore) [best, bestScore] = [stop, score];

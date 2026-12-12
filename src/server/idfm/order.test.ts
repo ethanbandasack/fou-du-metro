@@ -1,8 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { insertByDetour, orderByDetour } from "@/server/idfm/order";
+import { extendLine, insertByDetour, orderByDetour } from "@/server/idfm/order";
 
 const at = (name: string, km: number, northKm = 0) => ({ name, lat: 48.85 + northKm / 110.574, lon: 2.35 + km / 73.3 });
 const names = (stops: { name: string }[]) => stops.map((s) => s.name);
+
+describe("extendLine", () => {
+  it("places the nearest additions first without reordering either input", () => {
+    const line = [at("A", 0), at("B", 2), at("C", 4)];
+    const additions = [at("Far", 0, 3), at("Near", 1, 1)];
+    expect(names(extendLine(line, additions))).toEqual(["Far", "A", "Near", "B", "C"]);
+    expect(names(line)).toEqual(["A", "B", "C"]);
+    expect(names(additions)).toEqual(["Far", "Near"]);
+  });
+
+  it("starts a line from its two farthest stops when none are located yet", () => {
+    const additions = [at("B", 1), at("C", 2), at("A", 0)];
+    expect(names(extendLine([], additions))).toEqual(["C", "B", "A"]);
+  });
+});
 
 describe("insertByDetour", () => {
   const line = [at("A", 0), at("B", 1), at("C", 2)];
