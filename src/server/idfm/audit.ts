@@ -1,6 +1,6 @@
 import type { StopRow } from "@/domain/csv";
 import { utcDay } from "@/domain/format";
-import { lineColors } from "@/domain/lines";
+import { groupByLine, lineColors } from "@/domain/lines";
 import { simplifyName } from "@/domain/names";
 import { isOpen } from "@/domain/selection";
 import { distanceKm } from "@/server/idfm/distance";
@@ -46,12 +46,12 @@ export function matchRows(
   today = utcDay(new Date()),
 ): Map<StopRow, OfficialStop> {
   const matches = new Map<StopRow, OfficialStop>();
+  const byLine = groupByLine(official);
   for (const row of rows) {
     if (!isOpen(row.opening, today)) continue;
     let best: OfficialStop | undefined;
     let bestScore = MIN_MATCH_SCORE;
-    for (const stop of official) {
-      if (stop.lineId !== row.lineId) continue;
+    for (const stop of byLine.get(row.lineId) ?? []) {
       const distance = distanceKm(row, stop);
       if (distance > MAX_MATCH_KM) continue;
       const score = nameSimilarity(row.name, stop.name) - distance;

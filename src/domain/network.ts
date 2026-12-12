@@ -1,5 +1,5 @@
 import type { StopRow } from "@/domain/csv";
-import { compareLines, lineColors, lineLabel, type LineColors, type Mode } from "@/domain/lines";
+import { compareLines, groupByLine, lineColors, lineLabel, type LineColors, type Mode } from "@/domain/lines";
 import { normalizeName } from "@/domain/names";
 
 /** A station as served by one line. */
@@ -130,11 +130,12 @@ function linkGroups(groups: StopRow[][], corridors: Corridor[]): Map<StopRow[], 
 }
 
 function orderLines(rows: StopRow[], lineOrders: LineOrder[], connections: Map<StopRow, string[]>): Line[] {
+  const byLine = groupByLine(rows);
   return lineOrders
     .map((lineOrder): Line => {
       const byKey = new Map<string, StopRow>();
-      for (const row of rows) {
-        if (row.lineId === lineOrder.lineId && row.mode === lineOrder.mode) byKey.set(normalizeName(row.name), row);
+      for (const row of byLine.get(lineOrder.lineId) ?? []) {
+        if (row.mode === lineOrder.mode) byKey.set(normalizeName(row.name), row);
       }
       const stops = lineOrder.stations
         .map((name) => byKey.get(normalizeName(name)))

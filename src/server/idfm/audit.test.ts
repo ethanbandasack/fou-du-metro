@@ -16,6 +16,13 @@ function audit(rows: StopRow[], officialStops: OfficialStop[], officialLines: Of
 }
 
 describe("auditNetwork", () => {
+  it("keeps the first equal-scoring stop on the same line", () => {
+    const local = row("Nation", "1");
+    const first = official("Nation", "1", "first");
+    const stops = [official("Nation", "2", "other"), first, official("Nation", "1", "second")];
+    expect(matchRows([local], stops).get(local)).toBe(first);
+  });
+
   it("uses the same opening day for matching, reporting and removal", () => {
     const listed = { ...row("Bagneux", "15"), opening: "2027-01-31" };
     const unlisted = { ...row("Louvre", "1"), opening: "2027-01-31" };

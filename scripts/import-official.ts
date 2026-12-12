@@ -17,7 +17,7 @@ import path from "node:path";
 import yaml from "js-yaml";
 import { formatStationsCsv, type StopRow } from "@/domain/csv";
 import { utcDay } from "@/domain/format";
-import { normalizeLineId } from "@/domain/lines";
+import { groupByLine, normalizeLineId } from "@/domain/lines";
 import { normalizeName } from "@/domain/names";
 import { matchRows, missingStops, unmatchedRows } from "@/server/idfm/audit";
 import { fetchOfficialStops, fetchProjectStops } from "@/server/idfm/client";
@@ -141,8 +141,7 @@ async function main() {
       rows = [...rows, row];
       console.log(`+ added ${row.lineId} · ${row.name}${row.opening ? ` (opens ${row.opening})` : ""}${curated ? "" : "  [curated columns to review]"}`);
     }
-    for (const lineId of new Set(added.map((r) => r.lineId))) {
-      const newcomers = added.filter((r) => r.lineId === lineId);
+    for (const [lineId, newcomers] of groupByLine(added)) {
       let file = lineFiles.find((f) => sameLine(f, newcomers[0]));
       if (!file) {
         const name = `${newcomers[0].mode.toLowerCase()}-${lineId.toLowerCase().replace(/\s+/g, "-")}.yaml`;

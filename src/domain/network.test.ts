@@ -29,6 +29,16 @@ const order = (lineId: string, stations: string[], mode: LineOrder["mode"] = "ME
 });
 
 describe("buildNetwork", () => {
+  it("uses the last matching row on the requested line and mode", () => {
+    const rows = [
+      row("Gare de Nation", "1"),
+      row("Nation", "1", { lat: 48.8 }),
+      row("Nation", "1", { lat: 48.9, mode: "TRAIN" }),
+    ];
+    const { lines } = buildNetwork({ rows, lineOrders: [order("1", ["Nation"])], corridors: [] });
+    expect(lines[0].stops).toMatchObject([{ name: "Nation", lat: 48.8, mode: "METRO" }]);
+  });
+
   it("orders the stops of a line by its YAML list and drops unlisted stops", () => {
     const rows = [row("B", "1", { lat: 48.0 }), row("A", "1", { lat: 48.1 }), row("Ghost", "1", { lat: 48.2 })];
     const { lines } = buildNetwork({ rows, lineOrders: [order("1", ["a", "B"])], corridors: [] });

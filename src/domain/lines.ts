@@ -108,6 +108,17 @@ export function isMetroLine(lineId: string): boolean {
   return /^\d+(bis)?$/i.test(lineId);
 }
 
+/** Keep input order for both lines and their stops, including ties in the official data. */
+export function groupByLine<T extends { lineId: string }>(stops: readonly T[]): Map<string, T[]> {
+  const lines = new Map<string, T[]>();
+  for (const stop of stops) {
+    const group = lines.get(stop.lineId);
+    if (group) group.push(stop);
+    else lines.set(stop.lineId, [stop]);
+  }
+  return lines;
+}
+
 /** Mode display order, then natural order of ids (3 < 3bis < 14, T2 < T10). */
 export function compareLines(a: { mode: string; id: string }, b: { mode: string; id: string }): number {
   const byMode = MODES.indexOf(a.mode as Mode) - MODES.indexOf(b.mode as Mode);
