@@ -1,17 +1,15 @@
 import { simplifyName } from "@/domain/names";
 import type { Line, Stop } from "@/domain/network";
 
-export type Grouping = "global" | "line" | "arrondissement" | "commune" | "letter";
-
-export const GROUPINGS: readonly Grouping[] = ["global", "line", "arrondissement", "commune", "letter"];
-
-export const GROUPING_LABELS: Record<Grouping, string> = {
+export const GROUPING_LABELS = {
   global: "Global",
   line: "Ligne",
   arrondissement: "Arrondissement",
   commune: "Ville",
   letter: "Lettre",
 };
+export type Grouping = keyof typeof GROUPING_LABELS;
+export const GROUPINGS: readonly Grouping[] = Object.keys(GROUPING_LABELS) as Grouping[];
 
 export interface GroupProgress {
   label: string;
@@ -42,39 +40,32 @@ export function createProgress(lines: Line[]) {
   };
 }
 
-const inParis = (stop: Stop) => stop.arrondissement >= 1 && stop.arrondissement <= 20;
-
-function arrondissementGroup(stop: Stop): Pick<Group, "label" | "order"> {
-  if (inParis(stop)) {
-    const n = stop.arrondissement;
-    return { label: `Paris ${n}${n === 1 ? "er" : "e"}`, order: n };
-  }
-  return { label: `Hors Paris (${stop.arrondissement})`, order: 100 + stop.arrondissement };
-}
-
 /** Distinct stations found or not, overall or per line, arrondissement, commune or first letter. */
 export function progressBy(lines: Line[], found: ReadonlySet<string>, grouping: Grouping): GroupProgress[] {
   const groups = new Map<string, Group>();
-  const add = (id: string, group: Omit<Group, "keys">, key: string) => {
-    const existing = groups.get(id) ?? { ...group, keys: new Set<string>() };
-    existing.keys.add(key);
-    groups.set(id, existing);
+  const add = (stop: Stop, label: string, order: number | string = label, line?: Line) => {
+    const id = line?.id ?? label;
+    const group = groups.get(id) ?? { label, order, color: line?.colors.background, keys: new Set<string>() };
+    group.keys.add(stop.key);
+    groups.set(id, group);
   };
 
-  const stops = lines.flatMap((line, lineIndex) => line.stops.map((stop) => ({ line, lineIndex, stop })));
-  if (grouping === "letter") stops.sort((a, b) => a.stop.name.localeCompare(b.stop.name, "fr"));
-
-  for (const { line, lineIndex, stop } of stops) {
-    if (grouping === "global") add("total", { label: "Total", order: 0 }, stop.key);
-    if (grouping === "line") add(line.id, { label: line.label, order: lineIndex, color: line.colors.background }, stop.key);
-    if (grouping === "arrondissement") {
-      const group = arrondissementGroup(stop);
-      add(group.label, group, stop.key);
-    }
-    if (grouping === "commune") add(stop.commune, { label: stop.commune, order: stop.commune }, stop.key);
-    if (grouping === "letter") {
-      const letter = simplifyName(stop.name).charAt(0).toUpperCase();
-      add(letter, { label: letter, order: letter }, stop.key);
+  if (grouping === "line") {
+    lines.forEach((line, index) => {
+      for (const stop of line.stops) add(stop, line.label, index, line);
+    });
+  } else {
+    const stops = lines.flatMap((line) => line.stops);
+    if (grouping === "letter") stops.sort((a, b) => a.name.localeCompare(b.name, "fr"));
+    for (const stop of stops) {
+      if (grouping === "global") add(stop, "Total");
+      if (grouping === "commune") add(stop, stop.commune);
+      if (grouping === "letter") add(stop, simplifyName(stop.name).charAt(0).toUpperCase());
+      if (grouping === "arrondissement") {
+        const n = stop.arrondissement;
+        if (n >= 1 && n <= 20) add(stop, `Paris ${n}${n === 1 ? "er" : "e"}`, n);
+        else add(stop, `Hors Paris (${n})`, 100 + n);
+      }
     }
   }
 

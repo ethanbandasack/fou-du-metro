@@ -18,10 +18,10 @@ export function useClassicQuiz(lines: Line[], settings: QuizSettings, hardcore: 
   const matcher = useMemo(() => createMatcher(answers, hardcore), [answers, hardcore]);
   const [quiz, dispatch] = useReducer(quizReducer, answers.length, initialQuizState);
 
-  // Reset only the round. The table keeps manual choices and the map keeps its zoom on difficulty changes.
-  const [rules, setRules] = useState({ answers, hardcore });
-  if (rules.answers !== answers || rules.hardcore !== hardcore) {
-    setRules({ answers, hardcore });
+  // A new matcher starts a fresh round without remounting the table or map.
+  const [roundMatcher, setRoundMatcher] = useState(matcher);
+  if (roundMatcher !== matcher) {
+    setRoundMatcher(matcher);
     dispatch({ type: 'reset', total: answers.length });
   }
 
