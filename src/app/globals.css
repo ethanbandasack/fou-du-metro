@@ -30,16 +30,11 @@
   }
 }
 
-/* 
-  Parisine is not included in the repository. 
-  The following @font-face will attempt to use the font if installed locally on the system.
-  If not found, it will fall back to the Helvetica stack defined in --font-parisine.
-*/
+/* Use locally installed Parisine when available, otherwise the Helvetica stack below. */
 @font-face {
   font-family: 'Parisine';
   src: local('Parisine Regular'), local('Parisine-Regular'), local('Parisine');
   font-weight: 400;
-  font-style: normal;
   font-display: swap;
 }
 
@@ -47,7 +42,6 @@
   font-family: 'Parisine';
   src: local('Parisine Bold'), local('Parisine-Bold');
   font-weight: 700;
-  font-style: normal;
   font-display: swap;
 }
 
@@ -62,11 +56,10 @@
   
   --font-sans: var(--font-inter);
   --font-mono: var(--font-geist-mono);
-  --font-parisine: 'Parisine', 'Helvetica Neue', Helvetica, Arial, sans-serif;
 }
 
-.font-parisine {
-  font-family: var(--font-parisine), Arial, Helvetica, sans-serif;
+@theme {
+  --font-parisine: 'Parisine', 'Helvetica Neue', Helvetica, Arial, sans-serif;
 }
 
 body {
@@ -81,6 +74,19 @@ body {
   * {
     border-radius: 0 !important;
     border-color: var(--border);
+  }
+}
+
+@layer components {
+  .toolbar-button, .voice-button {
+    @apply flex items-center justify-center border border-border bg-card text-foreground transition-colors;
+  }
+  .toolbar-button {
+    @apply gap-2 h-10 px-3 text-[11px] font-bold hover:bg-muted aria-pressed:bg-accent aria-pressed:text-accent-foreground;
+  }
+  .voice-button {
+    @apply h-12 px-4 disabled:opacity-30 disabled:cursor-not-allowed hover:bg-accent hover:text-accent-foreground;
+    @apply aria-pressed:bg-red-600 aria-pressed:text-white aria-pressed:animate-pulse;
   }
 }
 

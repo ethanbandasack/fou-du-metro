@@ -20,26 +20,20 @@ export const DEFAULT_SETTINGS: QuizSettings = {
   includeFuture: false,
 };
 
-const isStringList = (value: unknown): value is string[] =>
-  Array.isArray(value) && value.every((item) => typeof item === "string");
-
 export function parseStoredSettings(raw: string | null): QuizSettings {
-  let data: Record<string, unknown> = {};
+  const settings = { ...DEFAULT_SETTINGS };
   try {
-    const parsed: unknown = JSON.parse(raw ?? "{}");
-    if (parsed && typeof parsed === "object") data = parsed as Record<string, unknown>;
+    const data: Record<string, unknown> | null = JSON.parse(raw ?? "null");
+    for (const key of Object.keys(settings) as (keyof QuizSettings)[]) {
+      const value = data?.[key];
+      if (key === "selectedModes" || key === "selectedLines") {
+        if (Array.isArray(value) && value.every(item => typeof item === "string")) settings[key] = value;
+      } else if (typeof value === "boolean") {
+        settings[key] = value;
+      }
+    }
   } catch {
     // Corrupt value: use the defaults.
   }
-  const list = (key: "selectedModes" | "selectedLines") => (isStringList(data[key]) ? data[key] : DEFAULT_SETTINGS[key]);
-  const flag = (key: "showConnections" | "showMap" | "showUnfoundOnMap" | "includeFuture") =>
-    typeof data[key] === "boolean" ? data[key] : DEFAULT_SETTINGS[key];
-  return {
-    selectedModes: list("selectedModes"),
-    selectedLines: list("selectedLines"),
-    showConnections: flag("showConnections"),
-    showMap: flag("showMap"),
-    showUnfoundOnMap: flag("showUnfoundOnMap"),
-    includeFuture: flag("includeFuture"),
-  };
+  return settings;
 }

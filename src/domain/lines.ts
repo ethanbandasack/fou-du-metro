@@ -23,69 +23,58 @@ export interface LineColors {
   text: string;
 }
 
+const LINE_PALETTE: Record<string, LineColors> = {};
+const BLACK = "#000000";
+const WHITE = "#FFFFFF";
+
 /**
  * Official web colors from IDFM open data (referentiel-des-lignes: colourweb_hexa /
- * textcolourweb_hexa), fetched 2026-11-12. `npm run data:audit` reports any drift.
+ * textcolourweb_hexa), fetched 2026-11-12. Lines 15–17 use the IDFM project data (projets_lignes_idf).
+ * `npm run data:audit` reports any drift.
  */
-const LINE_PALETTE: Record<string, LineColors> = {
-  "1": { background: "#FFBE00", text: "#000000" },
-  "2": { background: "#0055C8", text: "#FFFFFF" },
-  "3": { background: "#6E6E00", text: "#FFFFFF" },
-  "3bis": { background: "#82C8E6", text: "#000000" },
-  "4": { background: "#A0006E", text: "#FFFFFF" },
-  "5": { background: "#FF5A00", text: "#000000" },
-  "6": { background: "#82DC73", text: "#000000" },
-  "7": { background: "#FF82B4", text: "#000000" },
-  "7bis": { background: "#82DC73", text: "#000000" },
-  "8": { background: "#D282BE", text: "#000000" },
-  "9": { background: "#D2D200", text: "#000000" },
-  "10": { background: "#DC9600", text: "#000000" },
-  "11": { background: "#6E491E", text: "#FFFFFF" },
-  "12": { background: "#00643C", text: "#FFFFFF" },
-  "13": { background: "#82C8E6", text: "#000000" },
-  "14": { background: "#640082", text: "#FFFFFF" },
-  // Lines 15 to 17: color of the IDFM project data (projets_lignes_idf), not open yet.
-  "15": { background: "#A50034", text: "#FFFFFF" },
-  "16": { background: "#FF82B4", text: "#000000" },
-  "17": { background: "#D2D200", text: "#000000" },
-  "18": { background: "#00A092", text: "#FFFFFF" },
-  T1: { background: "#0055C8", text: "#FFFFFF" },
-  T2: { background: "#A0006E", text: "#FFFFFF" },
-  T3a: { background: "#FF5A00", text: "#000000" },
-  T3b: { background: "#00643C", text: "#FFFFFF" },
-  T4: { background: "#DC9600", text: "#000000" },
-  T5: { background: "#640082", text: "#FFFFFF" },
-  T6: { background: "#FF0000", text: "#FFFFFF" },
-  T7: { background: "#6E491E", text: "#FFFFFF" },
-  T8: { background: "#6E6E00", text: "#FFFFFF" },
-  T9: { background: "#3C91DC", text: "#FFFFFF" },
-  T10: { background: "#6E6E00", text: "#FFFFFF" },
-  T11: { background: "#FF5A00", text: "#000000" },
-  T12: { background: "#A50034", text: "#FFFFFF" },
-  T13: { background: "#8D653D", text: "#FFFFFF" },
-  T14: { background: "#00A092", text: "#FFFFFF" },
-  A: { background: "#EB2132", text: "#FFFFFF" },
-  B: { background: "#5091CB", text: "#FFFFFF" },
-  C: { background: "#FFCC30", text: "#000000" },
-  C1: { background: "#3C91DC", text: "#FFFFFF" },
-  "CDG VAL": { background: "#5CC5ED", text: "#FFFFFF" },
-  D: { background: "#008B5B", text: "#FFFFFF" },
-  E: { background: "#B94E9A", text: "#FFFFFF" },
-  FUNICULAIRE: { background: "#AFAFAF", text: "#000000" },
-  H: { background: "#84653D", text: "#FFFFFF" },
-  J: { background: "#CEC73D", text: "#000000" },
-  K: { background: "#9B9842", text: "#FFFFFF" },
-  L: { background: "#C4A4CC", text: "#000000" },
-  N: { background: "#00B297", text: "#FFFFFF" },
-  ORLYVAL: { background: "#5EC5ED", text: "#FFFFFF" },
-  P: { background: "#F58F53", text: "#000000" },
-  R: { background: "#F49FB3", text: "#000000" },
-  U: { background: "#B6134C", text: "#FFFFFF" },
-  V: { background: "#9F9825", text: "#FFFFFF" },
-};
+for (const [background, text, ...lineIds] of [
+  ["#FFBE00", BLACK, "1"],
+  ["#0055C8", WHITE, "2", "T1"],
+  ["#6E6E00", WHITE, "3", "T8", "T10"],
+  ["#82C8E6", BLACK, "3bis", "13"],
+  ["#A0006E", WHITE, "4", "T2"],
+  ["#FF5A00", BLACK, "5", "T3a", "T11"],
+  ["#82DC73", BLACK, "6", "7bis"],
+  ["#FF82B4", BLACK, "7", "16"],
+  ["#D282BE", BLACK, "8"],
+  ["#D2D200", BLACK, "9", "17"],
+  ["#DC9600", BLACK, "10", "T4"],
+  ["#6E491E", WHITE, "11", "T7"],
+  ["#00643C", WHITE, "12", "T3b"],
+  ["#640082", WHITE, "14", "T5"],
+  ["#A50034", WHITE, "15", "T12"],
+  ["#00A092", WHITE, "18", "T14"],
+  ["#FF0000", WHITE, "T6"],
+  ["#3C91DC", WHITE, "T9", "C1"],
+  ["#8D653D", WHITE, "T13"],
+  ["#EB2132", WHITE, "A"],
+  ["#5091CB", WHITE, "B"],
+  ["#FFCC30", BLACK, "C"],
+  ["#5CC5ED", WHITE, "CDG VAL"],
+  ["#008B5B", WHITE, "D"],
+  ["#B94E9A", WHITE, "E"],
+  ["#AFAFAF", BLACK, "FUNICULAIRE"],
+  ["#84653D", WHITE, "H"],
+  ["#CEC73D", BLACK, "J"],
+  ["#9B9842", WHITE, "K"],
+  ["#C4A4CC", BLACK, "L"],
+  ["#00B297", WHITE, "N"],
+  ["#5EC5ED", WHITE, "ORLYVAL"],
+  ["#F58F53", BLACK, "P"],
+  ["#F49FB3", BLACK, "R"],
+  ["#B6134C", WHITE, "U"],
+  ["#9F9825", WHITE, "V"],
+]) {
+  for (const id of lineIds) LINE_PALETTE[id] = { background, text };
+}
 
-const TER: LineColors = { background: "#AAAAAA", text: "#000000" };
-const UNKNOWN_LINE: LineColors = { background: "#666666", text: "#FFFFFF" };
+const TER: LineColors = { background: "#AAAAAA", text: BLACK };
+const UNKNOWN_LINE: LineColors = { background: "#666666", text: WHITE };
 
 /** Source data spells bis lines "3B"/"7B"; the app uses "3bis"/"7bis". */
 export function normalizeLineId(raw: string): string {
