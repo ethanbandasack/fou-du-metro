@@ -18,9 +18,7 @@ export function ToolbarButton({ icon: Icon, label, onClick, active, className = 
       title={label}
       aria-label={label}
       aria-pressed={active}
-      className={`flex items-center justify-center gap-2 h-10 px-3 border border-border text-[11px] font-bold transition-colors ${
-        active ? 'bg-accent text-accent-foreground' : 'bg-card text-foreground hover:bg-muted'
-      } ${className}`}
+      className={`toolbar-button ${className}`}
     >
       <Icon size={16} aria-hidden />
       <span className="hidden sm:inline">{label}</span>

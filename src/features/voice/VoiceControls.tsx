@@ -34,9 +34,7 @@ export function VoiceButton({ voice }: { voice: Voice }) {
       title={title}
       aria-label={title}
       aria-pressed={listening}
-      className={`h-12 flex items-center justify-center border border-border px-4 transition-colors disabled:opacity-30 disabled:cursor-not-allowed ${
-        listening ? 'bg-red-600 text-white animate-pulse' : 'bg-card text-foreground hover:bg-accent hover:text-accent-foreground'
-      }`}
+      className="voice-button"
     >
       {listening ? <Mic size={20} /> : <MicOff size={20} />}
     </button>

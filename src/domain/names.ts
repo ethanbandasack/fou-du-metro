@@ -1,10 +1,6 @@
 /** Lowercase, no accents, letters and digits only. */
 export function simplifyName(name: string): string {
-  return name
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9]/g, "");
+  return name.toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, "");
 }
 
 /**
@@ -12,7 +8,7 @@ export function simplifyName(name: string): string {
  * `simplifyName` without a leading "Gare de"/"Gare d'".
  */
 export function normalizeName(name: string): string {
-  return simplifyName(name.toLowerCase().replace(/^gare d(e |')/, ""));
+  return simplifyName(name.replace(/^gare d(e |')/i, ""));
 }
 
 /** Hardcore form: case, spaces and punctuation ignored; accents and every word kept. */
@@ -35,13 +31,11 @@ const SOUNDS: [RegExp, string][] = [
   [/tion/g, "sion"],
   [/s?ch|sh/g, "S"],
   [/ph/g, "f"],
-  [/th/g, "t"],
-  [/qu?|ck/g, "k"],
-  [/gu(?=[eiyE])/g, "G"],
+  // Soften g and c before dropping the u in gu or folding hard c into k.
   [/g(?=[eiyE])|ge(?=[aou])/g, "j"],
-  [/G/g, "g"],
-  [/c(?=[eiyE])/g, "s"],
-  [/c/g, "k"],
+  [/gu(?=[eiyE])/g, "g"],
+  [/c(?=[eiyE])|z/g, "s"],
+  [/qu?|ck?/g, "k"],
   [/x/g, "ks"],
   [/e?au/g, "o"],
   [/[ae]in(?![aeiouyE])/g, "in"],
@@ -54,7 +48,6 @@ const SOUNDS: [RegExp, string][] = [
   [/y/g, "i"],
   [/h/g, ""],
   [/w/g, "v"],
-  [/z/g, "s"],
   [/(\w)\1+/g, "$1"],
 ];
 
