@@ -4,9 +4,7 @@ export interface Point {
   y: number;
 }
 
-export interface ViewBox {
-  x: number;
-  y: number;
+export interface ViewBox extends Point {
   width: number;
   height: number;
 }
@@ -20,9 +18,9 @@ export function project(lat: number, lon: number): Point {
 }
 
 function quantiles(values: number[], trim: number): [number, number] {
-  const sorted = [...values].sort((a, b) => a - b);
-  const last = sorted.length - 1;
-  return [sorted[Math.floor(trim * last)], sorted[Math.ceil((1 - trim) * last)]];
+  values.sort((a, b) => a - b);
+  const last = values.length - 1;
+  return [values[Math.floor(trim * last)], values[Math.ceil((1 - trim) * last)]];
 }
 
 /**

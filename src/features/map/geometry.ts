@@ -20,17 +20,16 @@ export function mapGeometry(lines: readonly Line[]) {
 
   for (const line of lines) {
     const color = line.colors.background;
-    const segments = lineSegments(line.stops);
-    segments.forEach((segment, i) => {
+    let index = 0;
+    lineSegments(line.stops).forEach((segment, i) => {
       const points = segment.map(p => `${p.x},${p.y}`).join(" ");
       paths.push({ id: `${line.id}-${i}`, color, points });
-    });
-
-    const points = segments.flat();
-    line.stops.forEach((stop, i) => {
-      const placed = { stop, color, ...points[i] };
-      stops.push(placed);
-      if (!labels.has(stop.key)) labels.set(stop.key, placed);
+      for (const point of segment) {
+        const stop = line.stops[index++];
+        const placed = { stop, color, ...point };
+        stops.push(placed);
+        if (!labels.has(stop.key)) labels.set(stop.key, placed);
+      }
     });
   }
 
