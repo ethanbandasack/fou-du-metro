@@ -34,17 +34,14 @@ export function createMatcher(answers: readonly Answer[], hardcore: boolean): An
   };
 }
 
-export interface AnswerIndex {
-  /** How a name or an input is compared. */
-  form: (name: string) => string;
-  /** Full name, in `form` -> answer keys. */
+interface AnswerForms {
   full: Map<string, Set<string>>;
-  /** Normalized short form (dashed part, name without parentheses) -> answer keys. */
   partial: Map<string, Set<string>>;
-  /** Spoken only: the same names by how they sound (phoneticKey). */
-  sounds?: {
-    full: Map<string, Set<string>>;
-    partial: Map<string, Set<string>>;
+}
+
+export interface AnswerIndex extends AnswerForms {
+  form: (name: string) => string;
+  sounds?: AnswerForms & {
     /** Every sound and its keys, by first letter: a misheard name rarely starts differently. */
     byInitial: Map<string, [string, Set<string>][]>;
   };
@@ -53,17 +50,13 @@ export interface AnswerIndex {
 const MIN_PART_LENGTH = 3;
 
 function add(map: Map<string, Set<string>>, form: string, key: string) {
-  if (!form) return;
-  const keys = map.get(form) ?? new Set<string>();
-  keys.add(key);
-  map.set(form, keys);
+  if (form) map.set(form, (map.get(form) ?? new Set<string>()).add(key));
 }
 
 /** "Saint-Paul (Le Marais)" -> ["Saint-Paul"]; "Bobigny - Pablo Picasso" -> ["Bobigny", "Pablo Picasso"]. */
 function shortForms(name: string): string[] {
-  const withoutParentheses = name.replace(/\s*\([^)]*\)/g, "").trim();
-  const parts = withoutParentheses.split(" - ").map((part) => part.trim());
-  return [withoutParentheses, ...(parts.length > 1 ? parts : [])];
+  const base = name.replace(/\s*\([^)]*\)/g, "").trim();
+  return base.includes(" - ") ? [base, ...base.split(" - ").map((part) => part.trim())] : [base];
 }
 
 /**
@@ -78,14 +71,16 @@ export function buildAnswerIndex(answers: readonly Answer[], { hardcore = false,
   if (sounds) index.sounds = sounds;
   for (const { key, names } of answers) {
     for (const name of names) {
-      add(index.full, form(name), key);
-      if (sounds) add(sounds.full, phoneticKey(name), key);
+      const full = form(name);
+      const sound = sounds ? phoneticKey(name) : "";
+      add(index.full, full, key);
+      if (sounds) add(sounds.full, sound, key);
       if (hardcore) continue;
       for (const short of shortForms(name)) {
-        const normalized = normalizeName(short);
+        const normalized = short === name ? full : normalizeName(short);
         if (normalized.length < MIN_PART_LENGTH) continue;
         add(index.partial, normalized, key);
-        if (sounds) add(sounds.partial, phoneticKey(short), key);
+        if (sounds) add(sounds.partial, short === name ? sound : phoneticKey(short), key);
       }
     }
   }
@@ -143,16 +138,17 @@ function distance(a: string, b: string, max: number): number {
 function nearestAnswer(index: AnswerIndex, input: string): string[] {
   if (!index.sounds) return [];
   const sound = phoneticKey(input);
-  const max = misheard(sound.length);
-  if (max === 0) return [];
-  let best = max + 1;
-  let closest = new Set<string>();
+  let best = misheard(sound.length);
+  if (!best) return [];
+  const closest = new Set<string>();
   for (const [name, keys] of index.sounds.byInitial.get(sound[0]) ?? []) {
-    const edits = distance(sound, name, Math.min(max, best));
-    if (edits < best) [best, closest] = [edits, new Set(keys)];
-    else if (edits === best) keys.forEach((key) => closest.add(key));
+    const edits = distance(sound, name, best);
+    if (edits > best) continue;
+    if (edits < best) closest.clear();
+    best = edits;
+    keys.forEach((key) => closest.add(key));
   }
-  return best <= max ? unique(closest) : [];
+  return unique(closest);
 }
 
 const MAX_NAME_WORDS = 8;
@@ -165,7 +161,7 @@ const MAX_NAME_WORDS = 8;
 export function findMentionedAnswers(index: AnswerIndex, transcript: string): string[] {
   const words = transcript.split(/\s+/).filter(Boolean);
   const keys = new Set<string>();
-  const longestRun = (start: number, lookup: (index: AnswerIndex, input: string) => string[]) => {
+  const longestRun = (start: number, lookup: typeof lookupAnswer) => {
     for (let end = Math.min(words.length, start + MAX_NAME_WORDS); end > start; end--) {
       const found = lookup(index, words.slice(start, end).join(" "));
       if (found.length > 0) return { found, length: end - start };
@@ -174,7 +170,7 @@ export function findMentionedAnswers(index: AnswerIndex, transcript: string): st
   };
   let start = 0;
   while (start < words.length) {
-    const run = longestRun(start, lookupAnswer) ?? longestRun(start, nearestAnswer);
+    const run = longestRun(start, lookupAnswer) ?? (index.sounds && longestRun(start, nearestAnswer));
     if (run) run.found.forEach((key) => keys.add(key));
     start += run?.length ?? 1;
   }

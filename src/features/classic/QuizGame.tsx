@@ -25,7 +25,8 @@ export function QuizGame({ lines }: { lines: Line[] }) {
   const [showAllAnswers, setShowAllAnswers] = useState(false);
 
   const [hardcore, setHardcore] = useHardcore();
-  const { quiz, dispatch, playLines, openLines, lastFoundNames, voice, onInput } = useClassicQuiz(lines, settings, hardcore);
+  const { playLines, openLines, ...playBar } = useClassicQuiz(lines, settings, hardcore);
+  const { quiz } = playBar;
   const { scores, deleteScore, clearScores } = useQuizScores(quiz, settings, player, hardcore);
   const isComplete = quiz.total > 0 && quiz.found.size === quiz.total;
 
@@ -67,13 +68,7 @@ export function QuizGame({ lines }: { lines: Line[] }) {
         />
       </div>
 
-      <PlayBar
-        quiz={quiz}
-        lastFoundNames={lastFoundNames}
-        voice={voice}
-        onInput={onInput}
-        dispatch={dispatch}
-      />
+      <PlayBar {...playBar} />
 
       {showLogin && <LoginModal onLogin={login} onClose={() => setShowLogin(false)} />}
 

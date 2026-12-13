@@ -2,8 +2,6 @@ import { isMetroLine } from "@/domain/lines";
 import { normalizeName, simplifyName } from "@/domain/names";
 import type { Station } from "@/domain/network";
 
-const forms = (name: string) => [simplifyName(name), normalizeName(name)];
-
 /** Keep network order for cards and a separate alphabetical index for suggestions. */
 export function indexMetroStations(allStations: Station[]) {
   const stations = allStations.filter((station) => station.lines.some(isMetroLine));
@@ -13,8 +11,13 @@ export function indexMetroStations(allStations: Station[]) {
     if (!byName.has(station.name)) byName.set(station.name, station);
   }
 
+  // Dropping "Gare de" can change a prefix match, but never adds a substring to an alias.
   const search = stations
-    .map((station) => ({ station, name: forms(station.name), aliases: station.aliases.flatMap(forms) }))
+    .map((station) => ({
+      station,
+      name: [simplifyName(station.name), normalizeName(station.name)],
+      aliases: station.aliases.map(simplifyName),
+    }))
     .sort((a, b) => a.station.name.localeCompare(b.station.name));
 
   function suggest(input: string, limit = 8): Station[] {

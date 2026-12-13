@@ -49,7 +49,8 @@ export function stationBar(stations: boolean[], width: number): string {
   for (let cell = 0; cell < width; cell++) {
     const start = Math.floor((cell * stations.length) / width);
     const end = Math.max(start + 1, Math.floor(((cell + 1) * stations.length) / width));
-    const found = stations.slice(start, end).filter(Boolean).length;
+    let found = 0;
+    for (let i = start; i < end; i++) if (stations[i]) found++;
     bar += found === 0 ? "░" : found === end - start ? "█" : "▒";
   }
   return bar;
@@ -61,15 +62,13 @@ function groupRow(group: GroupProgress, labelWidth: number, countWidth: number, 
   const complete = total > 0 && found === total;
   const count = `${found} / ${total}`.padStart(countWidth);
   const barWidth = width - labelWidth - countWidth - 3;
-  if (barWidth < MIN_BAR_WIDTH) {
-    // Too narrow for a bar: label and count only.
-    const narrowLabel = fit(group.label, Math.max(0, width - countWidth - 2)).padEnd(Math.max(0, width - countWidth - 2));
-    return ` ${paint(narrowLabel, color && complete, "32")} ${count}`;
-  }
-  const label = fit(group.label, labelWidth).padEnd(labelWidth);
+  const narrow = barWidth < MIN_BAR_WIDTH;
+  const space = narrow ? Math.max(0, width - countWidth - 2) : labelWidth;
+  const label = paint(fit(group.label, space).padEnd(space), color && complete, "32");
+  if (narrow) return ` ${label} ${count}`;
   const fill = complete ? "32" : group.color ? hexToAnsi(group.color) : "37";
   const bar = stationBar(group.stations, barWidth).replace(/░+|[█▒]+/g, (run) => paint(run, color, run[0] === "░" ? "90" : fill));
-  return ` ${paint(label, color && complete, "32")} ${bar} ${count}`;
+  return ` ${label} ${bar} ${count}`;
 }
 
 /** The whole terminal frame: exactly `height` lines, each at most `width` visible characters. */
@@ -80,7 +79,7 @@ export function render(screen: Screen): string[] {
   const percent = screen.total > 0 ? Math.round((state.found.size / screen.total) * 100) : 0;
   const left = ` Fou du métro · ${screen.title} · ${state.found.size} / ${screen.total} (${percent} %) · ${formatDuration(screen.elapsedSeconds)}`;
   const right = `${GROUPING_LABELS[state.grouping]} [Tab] `;
-  const header = left.length + right.length <= width ? left + " ".repeat(width - left.length - right.length) + right : fit(left, width);
+  const header = left.length + right.length <= width ? left.padEnd(width - right.length) + right : fit(left, width);
 
   const labelWidth = Math.min(32, Math.floor(width * 0.4), Math.max(0, ...groups.map((g) => g.label.length)));
   const countWidth = Math.max(0, ...groups.map((g) => `${g.stations.length} / ${g.stations.length}`.length));
@@ -106,6 +105,6 @@ export function render(screen: Screen): string[] {
     separator,
     feedback,
     fit(` > ${state.input}█`, width),
-    screen.listening ? paint(fit(` Micro ${heard}`, width), color, "36") : paint(fit(` ${HELP}`, width), color, "90"),
+    paint(fit(screen.listening ? ` Micro ${heard}` : ` ${HELP}`, width), color, screen.listening ? "36" : "90"),
   ].slice(0, height);
 }
