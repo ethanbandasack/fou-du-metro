@@ -12,8 +12,7 @@ function viewFor(frame: ViewBox, adjustment?: Adjustment): ViewBox {
 }
 
 function toSvgPoint(event: { clientX: number; clientY: number }, inverse?: DOMMatrix): Point {
-  const { x, y } = new DOMPoint(event.clientX, event.clientY).matrixTransform(inverse);
-  return { x, y };
+  return new DOMPoint(event.clientX, event.clientY).matrixTransform(inverse);
 }
 
 export function useMapView(frame: ViewBox) {

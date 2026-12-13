@@ -23,7 +23,6 @@ export const MapLayers = memo(function MapLayers({
   geometry: { paths, stops, labels }, width, found, highlighted, revealAll, showUnfound,
 }: MapLayersProps) {
   const dotRadius = width * 0.005;
-  const showLabels = width < LABEL_MAX_WIDTH_KM;
   const recent = new Set(highlighted);
 
   return (
@@ -47,12 +46,12 @@ export const MapLayers = memo(function MapLayers({
         if (!known && !showUnfound) return null;
         return (
           <circle
-            key={`${stop.id}-${stop.order}`}
+            key={stop.id}
             cx={x}
             cy={y}
             r={known ? dotRadius * 1.3 : dotRadius * 0.8}
             fill={known ? color : UNFOUND_COLOR}
-            fillOpacity={isFound || !known ? 1 : 0.45}
+            fillOpacity={revealAll && !isFound ? 0.45 : 1}
             stroke="var(--card)"
             strokeWidth={1}
             vectorEffect="non-scaling-stroke"
@@ -78,7 +77,7 @@ export const MapLayers = memo(function MapLayers({
           />
         ))}
 
-      {showLabels &&
+      {width < LABEL_MAX_WIDTH_KM &&
         labels.map(({ stop, x, y }) => {
           if (!revealAll && !found.has(stop.key)) return null;
           return (
