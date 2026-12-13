@@ -47,31 +47,27 @@ async function main() {
     lineFiles.find(({ order }) => order.lineId === row.lineId && order.mode === row.mode);
   const matches = matchRows(rows, official, today);
 
-  const dropFromLineFile = (gone: StopRow) => {
+  const recordRemoval = (gone: StopRow, action: "merged" | "removed") => {
     const file = findLine(gone);
-    const stillServed = rows.some((r) => r.lineId === gone.lineId && normalizeName(r.name) === normalizeName(gone.name));
+    const key = normalizeName(gone.name);
+    const stillServed = rows.some((r) => r.lineId === gone.lineId && normalizeName(r.name) === key);
     if (file && !stillServed) {
-      file.order.stations = file.order.stations.filter((n) => normalizeName(n) !== normalizeName(gone.name));
+      file.order.stations = file.order.stations.filter((name) => normalizeName(name) !== key);
       changed.add(file);
     }
+    console.log(`- ${action} ${gone.lineId} · ${gone.name}`);
   };
 
   if (dedupe) {
     const { kept, dropped } = dedupeByZone(rows);
     rows = kept;
-    for (const gone of dropped) {
-      dropFromLineFile(gone);
-      console.log(`- merged ${gone.lineId} · ${gone.name}`);
-    }
+    for (const gone of dropped) recordRemoval(gone, "merged");
   }
 
   if (remove) {
     const unmatched = new Set(unmatchedRows(rows, matches, today));
     rows = rows.filter((row) => !unmatched.has(row));
-    for (const gone of unmatched) {
-      dropFromLineFile(gone);
-      console.log(`- removed ${gone.lineId} · ${gone.name}`);
-    }
+    for (const gone of unmatched) recordRemoval(gone, "removed");
   }
 
   const addStops = async (missing: OfficialStop[]) => {
@@ -91,8 +87,11 @@ async function main() {
         lineFiles.push(file);
       }
       const located = file.order.stations
-        .map((name) => rows.find((r) => r.lineId === lineId && normalizeName(r.name) === normalizeName(name)))
-        .filter((r): r is StopRow => r !== undefined);
+        .map((name) => {
+          const key = normalizeName(name);
+          return rows.find((row) => row.lineId === lineId && normalizeName(row.name) === key);
+        })
+        .filter((row) => row !== undefined);
       file.order.stations = extendLine(located, newcomers).map((r) => r.name);
       changed.add(file);
       for (const row of newcomers) row.order = file.order.stations.indexOf(row.name) + 1;

@@ -2,19 +2,17 @@ import type { StopRow } from "@/domain/csv";
 import { compareLines, groupByLine, lineColors, lineLabel, type LineColors, type Mode } from "@/domain/lines";
 import { normalizeName } from "@/domain/names";
 
+type StationLocation = Pick<StopRow, "name" | "lat" | "lon" | "arrondissement">;
+
 /** A station as served by one line. */
-export interface Stop {
+export interface Stop extends StationLocation {
   id: string;
   /** Guess identity: stops sharing a key are found together. */
   key: string;
-  name: string;
   lineId: string;
   mode: Mode;
   /** 1-based position along the line. */
   order: number;
-  lat: number;
-  lon: number;
-  arrondissement: number;
   commune: string;
   /** ISO date a future stop opens, null when open. */
   opening: string | null;
@@ -32,14 +30,10 @@ export interface Line {
 }
 
 /** An interchange: the rows of one official transfer zone, across lines and spellings. */
-export interface Station {
-  name: string;
+export interface Station extends StationLocation {
   aliases: string[];
   /** Lines serving the zone itself (not those across a corridor). */
   lines: string[];
-  lat: number;
-  lon: number;
-  arrondissement: number;
   historicFigure: boolean;
   colorInName: boolean;
   openedAfter1980: boolean;
@@ -76,104 +70,96 @@ const PROXIMITY_DEGREES = 0.01;
 const near = (a: StopRow, b: StopRow) =>
   Math.abs(a.lat - b.lat) < PROXIMITY_DEGREES && Math.abs(a.lon - b.lon) < PROXIMITY_DEGREES;
 
-type StationGroup = StopRow[];
+type IndexedRow = StopRow & { key: string; connections: string[] };
+
+interface StationGroup {
+  index: number;
+  rows: IndexedRow[];
+  neighbors: Set<IndexedRow[]>;
+}
 
 export function buildNetwork(input: { rows: StopRow[]; lineOrders: LineOrder[]; corridors: Corridor[] }): Network {
-  const groups = groupRows(input.rows);
-  const linked = linkGroups(groups, input.corridors);
+  const rows: IndexedRow[] = input.rows.map((row) => ({ ...row, key: normalizeName(row.name), connections: [] }));
+  const { groups, byName } = groupRows(rows);
+  linkGroups(byName, input.corridors);
+
   const stations: Station[] = [];
-  const connections = new Map<StopRow, string[]>();
-  for (const group of groups) {
-    const neighbors = linked.get(group);
-    const reachable = neighbors ? group.concat(...neighbors) : group;
+  for (const { rows: group, neighbors } of groups) {
+    const reachable = neighbors.size ? group.concat(...neighbors) : group;
     const lines = [...new Set(reachable.map((row) => row.lineId))];
-    for (const row of group) connections.set(row, lines.filter((line) => line !== row.lineId));
+    for (const row of group) row.connections = lines.filter((line) => line !== row.lineId);
     stations.push(toStation(group, reachable));
   }
-
-  return { lines: orderLines(input.rows, input.lineOrders, connections), stations };
+  return { lines: orderLines(rows, input.lineOrders), stations };
 }
 
-/** One group per official zone; rows without a zone (future stations) join a nearby group with the same name. */
-function groupRows(rows: StopRow[]): StationGroup[] {
+/** Unzoned stops join the first nearby group with the same name. Corridors use the same alias index. */
+function groupRows(rows: IndexedRow[]) {
   const groups: StationGroup[] = [];
   const byZone = new Map<string, StationGroup>();
+  const byName = new Map<string, StationGroup[]>();
   for (const row of rows) {
-    const group = row.zone
+    const named = byName.get(row.key) ?? [];
+    let group = row.zone
       ? byZone.get(row.zone)
-      : groups.find((g) => g.some((other) => near(other, row) && normalizeName(other.name) === normalizeName(row.name)));
-    if (group) {
-      group.push(row);
-    } else {
-      const created = [row];
-      groups.push(created);
-      if (row.zone) byZone.set(row.zone, created);
+      : named.find((g) => g.rows.some((other) => other.key === row.key && near(other, row)));
+    if (!group) {
+      group = { index: groups.length, rows: [], neighbors: new Set() };
+      groups.push(group);
+      if (row.zone) byZone.set(row.zone, group);
+    }
+    group.rows.push(row);
+    if (!named.includes(group)) {
+      named.push(group);
+      // An earlier zone can acquire this alias after a later zone did.
+      if (named.length > 1) named.sort((a, b) => a.index - b.index);
+      byName.set(row.key, named);
     }
   }
-  return groups;
+  return { groups, byName };
 }
 
-/** Groups reachable through each corridor (not transitive: a corridor links its two ends only). */
-function linkGroups(groups: StationGroup[], corridors: Corridor[]): Map<StationGroup, Set<StationGroup>> {
-  const links = new Map<StationGroup, Set<StationGroup>>();
-  if (!corridors.length) return links;
-
-  // An alias can designate several zones. Index groups in network order, once per alias.
-  const byName = new Map<string, Set<StationGroup>>();
-  for (const group of groups) {
-    for (const row of group) {
-      const key = normalizeName(row.name);
-      byName.set(key, (byName.get(key) ?? new Set<StationGroup>()).add(group));
-    }
-  }
-  const link = (from: StationGroup, to: StationGroup) =>
-    links.set(from, (links.get(from) ?? new Set<StationGroup>()).add(to));
+/** A corridor adds the rows at its other end, never their onward links. */
+function linkGroups(byName: Map<string, StationGroup[]>, corridors: Corridor[]) {
   for (const { name1, name2 } of corridors) {
     const first = byName.get(normalizeName(name1));
     const second = byName.get(normalizeName(name2));
     if (!first || !second) continue;
     for (const a of first) {
       for (const b of second) {
-        if (a !== b && near(a[0], b[0])) {
-          link(a, b);
-          link(b, a);
+        if (a !== b && near(a.rows[0], b.rows[0])) {
+          a.neighbors.add(b.rows);
+          b.neighbors.add(a.rows);
         }
       }
     }
   }
-  return links;
 }
 
-function orderLines(rows: StopRow[], lineOrders: LineOrder[], connections: Map<StopRow, string[]>): Line[] {
+function orderLines(rows: IndexedRow[], lineOrders: LineOrder[]): Line[] {
   const byLine = groupByLine(rows);
   return lineOrders
-    .map((lineOrder): Line => {
-      const byKey = new Map<string, StopRow>();
-      for (const row of byLine.get(lineOrder.lineId) ?? []) {
-        if (row.mode === lineOrder.mode) byKey.set(normalizeName(row.name), row);
+    .map(({ lineId, mode, stations }): Line => {
+      const byKey = new Map<string, IndexedRow>();
+      for (const row of byLine.get(lineId) ?? []) {
+        if (row.mode === mode) byKey.set(row.key, row);
       }
-      const stops = lineOrder.stations
+      const stops = stations
         .map((name) => byKey.get(normalizeName(name)))
-        .filter((row): row is StopRow => row !== undefined)
+        .filter((row) => row !== undefined)
         .map((row, index, listed) => {
-          if (listed.indexOf(row) !== index) throw new Error(`Line ${lineOrder.lineId} lists ${row.name} twice`);
-          return toStop(row, index + 1, connections.get(row) ?? []);
+          if (listed.indexOf(row) !== index) throw new Error(`Line ${lineId} lists ${row.name} twice`);
+          return toStop(row, index + 1);
         });
-      return {
-        id: lineOrder.lineId,
-        mode: lineOrder.mode,
-        label: lineLabel(lineOrder.mode, lineOrder.lineId),
-        colors: lineColors(lineOrder.lineId),
-        stops,
-      };
+      return { id: lineId, mode, label: lineLabel(mode, lineId), colors: lineColors(lineId), stops };
     })
     .sort(compareLines);
 }
 
-function toStop(row: StopRow, order: number, connections: string[]): Stop {
+function toStop(row: IndexedRow, order: number): Stop {
   return {
     id: `${row.mode}-${row.lineId}-${row.name}`,
-    key: normalizeName(row.name),
+    key: row.key,
     name: row.name,
     lineId: row.lineId,
     mode: row.mode,
@@ -183,11 +169,11 @@ function toStop(row: StopRow, order: number, connections: string[]): Stop {
     arrondissement: row.arrondissement,
     commune: row.commune,
     opening: row.opening,
-    connections,
+    connections: row.connections,
   };
 }
 
-function toStation(group: StationGroup, reachable: StopRow[]): Station {
+function toStation(group: IndexedRow[], reachable: IndexedRow[]): Station {
   const [first] = group;
   return {
     name: first.name,
