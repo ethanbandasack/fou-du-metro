@@ -23,29 +23,13 @@ export interface StopRow {
   opening: string | null;
 }
 
-const COLUMNS = [
-  "nom",
-  "line",
-  "mode",
-  "order",
-  "lat",
-  "lon",
-  "arrondissement",
-  "figure_historique",
-  "couleur",
-  "ouverte_apres_1980",
-  "rive_gauche",
-  "commune",
-  "zone",
-  "opening",
-] as const;
+const HEADER = "nom,line,mode,order,lat,lon,arrondissement,figure_historique,couleur,ouverte_apres_1980,rive_gauche,commune,zone,opening";
+const COLUMN_COUNT = HEADER.split(",").length;
 
 /** Parses `stations.csv` (comma separated, no quoting). Throws on malformed input. */
 export function parseStationsCsv(text: string): StopRow[] {
   const lines = text.split(/\r?\n/).filter((line) => line.trim() !== "");
-  if (lines[0] !== COLUMNS.join(",")) {
-    throw new Error(`stations.csv: unexpected header, expected "${COLUMNS.join(",")}"`);
-  }
+  if (lines[0] !== HEADER) throw new Error(`stations.csv: unexpected header, expected "${HEADER}"`);
   return lines.slice(1).map((line, index) => parseRow(line, index + 2));
 }
 
@@ -54,11 +38,10 @@ function parseRow(line: string, lineNumber: number): StopRow {
     throw new Error(`stations.csv line ${lineNumber}: ${reason}`);
   };
   const fields = line.split(",");
-  if (fields.length !== COLUMNS.length) fail(`expected ${COLUMNS.length} fields, got ${fields.length}`);
+  if (fields.length !== COLUMN_COUNT) fail(`expected ${COLUMN_COUNT} fields, got ${fields.length}`);
 
-  const [name, line_, mode, order, lat, lon, arrondissement, ...rest] = fields;
-  const [historicFigure, colorInName, openedAfter1980, leftBank] = rest.slice(0, 4).map((f) => f === "1");
-  const commune = rest[4].trim();
+  const [name, lineId, mode, order, lat, lon, arrondissement, historic, color, modern, left, city, zone, date] = fields;
+  const commune = city.trim();
   if (!commune) fail(`"commune" is empty`);
   if (!isMode(mode)) return fail(`unknown mode "${mode}"`);
   const number = (value: string, column: string) => {
@@ -68,19 +51,19 @@ function parseRow(line: string, lineNumber: number): StopRow {
 
   return {
     name,
-    lineId: normalizeLineId(line_),
+    lineId: normalizeLineId(lineId),
     mode,
     order: number(order, "order"),
     lat: number(lat, "lat"),
     lon: number(lon, "lon"),
     arrondissement: number(arrondissement, "arrondissement"),
-    historicFigure,
-    colorInName,
-    openedAfter1980,
-    leftBank,
+    historicFigure: historic === "1",
+    colorInName: color === "1",
+    openedAfter1980: modern === "1",
+    leftBank: left === "1",
     commune,
-    zone: rest[5].trim(),
-    opening: opening(rest[6].trim(), fail),
+    zone: zone.trim(),
+    opening: opening(date.trim(), fail),
   };
 }
 
@@ -110,5 +93,5 @@ export function formatStationsCsv(rows: StopRow[]): string {
       r.opening ?? "",
     ].join(","),
   );
-  return [COLUMNS.join(","), ...lines].join("\n") + "\n";
+  return [HEADER, ...lines].join("\n") + "\n";
 }

@@ -1,13 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
-import { parseStationsCsv, type StopRow } from "@/domain/csv";
-import { buildNetwork, type Corridor, type LineOrder, type Network } from "@/domain/network";
+import { parseStationsCsv } from "@/domain/csv";
+import { buildNetwork, type Corridor, type Network } from "@/domain/network";
 import { parseLineFile } from "@/server/lineFiles";
 
 const DEFAULT_DATA_DIR = path.join(process.cwd(), "src/data");
 
 /** Retain the YAML sources for maintenance scripts that edit line files. */
-export function readDataFiles(dataDir: string = DEFAULT_DATA_DIR) {
+export function readDataFiles(dataDir = DEFAULT_DATA_DIR) {
   const rows = parseStationsCsv(fs.readFileSync(path.join(dataDir, "stations.csv"), "utf8"));
   const { corridors } = JSON.parse(fs.readFileSync(path.join(dataDir, "corridors.json"), "utf8")) as {
     corridors: Corridor[];
@@ -20,15 +20,11 @@ export function readDataFiles(dataDir: string = DEFAULT_DATA_DIR) {
   return { rows, lineFiles, corridors };
 }
 
-export function loadSources(dataDir: string = DEFAULT_DATA_DIR): {
-  rows: StopRow[];
-  lineOrders: LineOrder[];
-  corridors: Corridor[];
-} {
+export function loadSources(dataDir = DEFAULT_DATA_DIR) {
   const { rows, lineFiles, corridors } = readDataFiles(dataDir);
   return { rows, lineOrders: lineFiles.map((file) => file.order), corridors };
 }
 
-export function loadNetwork(dataDir: string = DEFAULT_DATA_DIR): Network {
+export function loadNetwork(dataDir = DEFAULT_DATA_DIR): Network {
   return buildNetwork(loadSources(dataDir));
 }

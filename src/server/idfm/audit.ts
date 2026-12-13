@@ -20,6 +20,7 @@ export interface Audit {
 
 const MAX_MATCH_KM = 1.5;
 const MIN_MATCH_SCORE = -0.5;
+const EXACT_NAME_SCORE = 3;
 const STOP_WORDS = new Set(["de", "la", "le", "les", "du", "des", "d", "l", "gare", "et"]);
 
 const bare = (name: string) => simplifyName(name.replace(/\([^)]*\)/g, ""));
@@ -28,8 +29,9 @@ const words = (name: string) =>
 
 /** 3 for the same name, 2 when one contains the other, otherwise the share of shared words. */
 function nameSimilarity(local: string, official: string): number {
+  if (local === official) return EXACT_NAME_SCORE;
   const [a, b] = [bare(local), bare(official)];
-  if (a === b) return 3;
+  if (a === b) return EXACT_NAME_SCORE;
   if (a.includes(b) || b.includes(a)) return 2;
   const localWords = words(local);
   const shared = [...words(official)].filter((w) => localWords.has(w)).length;
@@ -53,7 +55,8 @@ export function matchRows(
     let bestScore = MIN_MATCH_SCORE;
     for (const stop of byLine.get(row.lineId) ?? []) {
       const distance = distanceKm(row, stop);
-      if (distance > MAX_MATCH_KM) continue;
+      // Ties keep the earlier stop. Skip even the name lookup if a perfect match cannot win.
+      if (distance > MAX_MATCH_KM || EXACT_NAME_SCORE - distance <= bestScore) continue;
       const score = nameSimilarity(row.name, stop.name) - distance;
       if (score > bestScore) [best, bestScore] = [stop, score];
     }
@@ -73,11 +76,10 @@ export function unmatchedRows(rows: StopRow[], matches: ReadonlyMap<StopRow, Off
  */
 export function missingStops(rows: StopRow[], official: OfficialStop[], matched: Set<OfficialStop>): OfficialStop[] {
   const served = new Set(rows.map((row) => `${row.lineId}|${row.zone}`));
-  const seen = new Set<string>();
   return official.filter((stop) => {
     const key = `${stop.lineId}|${stop.zdcId}`;
-    if (matched.has(stop) || served.has(key) || seen.has(key)) return false;
-    seen.add(key);
+    if (matched.has(stop) || served.has(key)) return false;
+    served.add(key);
     return true;
   });
 }
